@@ -143,6 +143,9 @@ def test_richtige_reihenfolge_loescht_f1_ohne_eskalation(room):
     assert inc['bilanz']['sterne'] == 3 and inc['stichwort'] == 'B 1'
     assert any(m.startswith('📋 Einsatzbilanz B 1 · Hauptstraße 5: ★★★') for m in funk(room))
     assert 'mn' not in inc
+    # Wie bei #44: Das Spielerfahrzeug steht frei an der Einsatzstelle, bis der GF „Zurück zur Wache“ meldet.
+    assert v['phase'] == 'vorort' and engine.released(room, v)
+    act(room, gf, 2, 'return_home', now=t + 22)
     assert v['phase'] == 'rueckfahrt'
 
 
@@ -231,7 +234,9 @@ def test_tank_bleibt_leer_bis_zur_wache_und_hydrant_fuellt_nach(room):
     assert 0 < rest < 2000  # nur so viel verbraucht, wie gelöscht wurde
     starten(room, gf, inc, 'nachloeschen', t)
     t = laufen(room, t + 1, t + 21)
-    assert inc['closed'] and v['phase'] == 'rueckfahrt'
+    assert inc['closed'] and engine.released(room, v)
+    act(room, gf, 2, 'return_home', now=t)
+    assert v['phase'] == 'rueckfahrt'
     assert v['tank'] == rest  # auf der Rückfahrt bleibt der Tank so leer
     snap = {x['id']: x for x in engine.snapshot(room, t)['vehicles']}
     assert snap[v['id']]['tank'] == rest and engine.snapshot(room, t)['tank_voll']['LF 20'] == 2000
@@ -268,9 +273,9 @@ def test_stichwort_nach_aao():
 
 def test_gespeicherter_raum_mit_altem_katalog_schluessel(room):
     ls, gf, inc, v, t = f1_vor_ort(room)
-    inc['mn']['katalog'] = inc['stichwort'] = 'F1'  # Raum von vor der AAO-Umstellung
+    inc['mn']['katalog'] = inc['stichwort'] = inc['mn']['stichwort_start'] = 'F1'  # Raum von vor der AAO-Umstellung
     laufen(room, t + 1, t + 2)
-    assert inc['mn']['katalog'] == 'B 1' and inc['stichwort'] == 'B 1'
+    assert inc['mn']['katalog'] == inc['stichwort'] == inc['mn']['stichwort_start'] == 'B 1'
     inc['mn']['katalog'] = 'XY 9'  # Katalog-Eintrag gibt es nicht mehr
     laufen(room, t + 3, t + 4)
     assert 'mn' not in inc and inc['working']  # weiter mit dem Fortschrittsbalken

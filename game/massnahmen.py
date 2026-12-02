@@ -103,6 +103,8 @@ def ist_katalog(inc):
         if inc.get('stichwort') == mn['katalog']:
             inc['stichwort'] = neu
         mn['katalog'] = neu
+    if mn.get('stichwort_start') in ALIASE:
+        mn['stichwort_start'] = ALIASE[mn['stichwort_start']]
     return True
 
 
