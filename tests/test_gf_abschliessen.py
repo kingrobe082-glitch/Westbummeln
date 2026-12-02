@@ -3,7 +3,7 @@ import json
 
 import pytest
 
-from game import engine
+from game import einsaetze, engine
 
 NOW = 1_000_000.0
 
@@ -136,7 +136,8 @@ def test_abschliessen_mit_weiterem_gf_laeuft_einsatz_weiter(room):
     engine.update(room, now + 5)
     assert inc['progress'] > progress
     # Nur noch ein Fahrzeug arbeitet: langsamer als mit zweien.
-    assert inc['progress'] - progress == pytest.approx(5 * (1.2 + .55), abs=.01)
+    speed = min(3.5, 1.2 + .55) * engine.weather_work_factor(room) * einsaetze.dauer(inc)
+    assert inc['progress'] - progress == pytest.approx(5 * speed, abs=.01)
     act(room, carla, 3, 'complete', now=now + 5, incident=inc['id'])
     assert inc['closed']
 
@@ -282,7 +283,8 @@ def test_wartendes_fahrzeug_ohne_gf_faehrt_sofort(room, einsatz):
     assert room['vehicles']['WB-2-LF20']['phase'] == 'rueckfahrt'
 
 
-def test_freies_fahrzeug_zaehlt_nicht_zum_bedarf(room):
+def test_freies_fahrzeug_zaehlt_nicht_zum_bedarf(room, monkeypatch):
+    monkeypatch.setattr(engine, 'needed_vehicles', lambda inc: 2)  # Bedarf genau die zwei Spielerfahrzeuge
     ls, ben, carla = join(room, 1, 'Anna'), join(room, 2, 'Ben'), join(room, 3, 'Carla')
     act(room, ls, 1, 'take_ls')
     act(room, ben, 2, 'claim', vehicle='WB-2-LF20')

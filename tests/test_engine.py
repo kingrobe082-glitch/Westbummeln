@@ -21,9 +21,12 @@ def act(r, pid, account, action, now=NOW, developer=False, **data):
     return engine.handle(r, {'action': action, 'id': pid, **data}, account, 'x', developer, now)
 
 
-def test_fleet_has_18_vehicles_on_station(room):
-    assert len(room['vehicles']) == 18
+def test_fleet_has_23_vehicles_on_station(room):
+    # 18 Feuerwehrfahrzeuge, Drehleiter, 3 RTW und 1 NEF
+    assert len(room['vehicles']) == 23
     assert room['vehicles']['WB-1-HLF20']['call'] == 'Florian WB 1 HLF 20'
+    assert room['vehicles']['WB-2-DLK23']['call'] == 'Florian WB 2 DLK 23'
+    assert [v['kind'] for v in room['vehicles'].values() if v['org'] == 'rd'] == ['RTW', 'RTW', 'RTW', 'NEF']
     assert all(v['phase'] == 'wache' and v['status'] == 2 for v in room['vehicles'].values())
 
 
@@ -67,14 +70,14 @@ def test_full_mission_flow(room):
         act(room, gf, 2, 'work', now=arrival, incident=inc['id'])
     act(room, gf, 2, 'status', now=arrival, status=4)
     act(room, gf, 2, 'work', now=arrival, incident=inc['id'])
-    engine.update(room, arrival + 100)
+    engine.update(room, arrival + 300)
     assert inc['closed'] and inc['progress'] == 100
     assert vehicle['phase'] == 'vorort' and engine.released(room, vehicle)  # wartet auf den GF
-    act(room, gf, 2, 'return_home', now=arrival + 100)
+    act(room, gf, 2, 'return_home', now=arrival + 300)
     assert (vehicle['phase'], vehicle['status']) == ('rueckfahrt', 1)
-    engine.update(room, arrival + 200)
+    engine.update(room, arrival + 400)
     assert (vehicle['phase'], vehicle['status'], vehicle['incident']) == ('wache', 1, None)
-    act(room, gf, 2, 'status', now=arrival + 200, status=2)
+    act(room, gf, 2, 'status', now=arrival + 400, status=2)
     assert vehicle['status'] == 2
 
 

@@ -8,12 +8,11 @@ Die Logik stammt aus dem alten server.py; Welle 2C hat Fahrzeiten, Einsatzliste 
 """
 import json
 import random
-import re
 import secrets
 import time
 from collections import deque
 
-from game import strassen
+from game import einsaetze, strassen
 from game.parsing import to_int
 
 # Koordinaten beziehen sich auf die vollständige Originalkarte inklusive Legende.
@@ -26,10 +25,22 @@ FLEET = [
         'kind': kind,
         'seats': 3 if kind == 'KdoW' else 9,
         'base': BASE[unit],
+        'org': 'fw',
     }
     for unit in range(1, 7)
     for kind in ('HLF 20', 'KdoW', 'LF 20')
+] + [
+    # Drehleiter der Hauptwache: die KI schickt sie zu größeren Bränden nach.
+    {'id': 'WB-2-DLK23', 'call': 'Florian WB 2 DLK 23', 'unit': 2, 'kind': 'DLK 23', 'seats': 3,
+     'base': BASE[2], 'org': 'fw'},
+] + [
+    # Rettungsdienst: drei RTW und ein Notarzt-NEF (eigener Eintrag „Rettungsdienst“ im Fahrzeugfilter).
+    {'id': f'WB-{unit}-{kind}', 'call': f'Rettung WB {unit} {kind}', 'unit': unit, 'kind': kind, 'seats': 2,
+     'base': BASE[unit], 'org': 'rd'}
+    for unit, kind in ((1, 'RTW'), (4, 'RTW'), (5, 'RTW'), (2, 'NEF'))
 ]
+# Rolle eines Fahrzeugs für den Einsatzbedarf (game.einsaetze): Löschfahrzeug, Drehleiter, RTW, NEF.
+ROLLE = {'HLF': 'fw', 'LF': 'fw', 'DLK': 'dlk', 'RTW': 'rtw', 'NEF': 'nef'}
 # Straßenpositionen wurden anhand der vom Spieler gelieferten Karte bestimmt.
 PLACES = [
     ('Hauptstraße', .39, .53), ('Marktplatz', .41, .65), ('Schulstraße', .59, .38),
@@ -67,25 +78,21 @@ ROUTE_FACTOR = (.5, 2)
 WORK_FACTOR = {'Sonnig': 1, 'Bewölkt': 1, 'Regen': .85, 'Nebel': .8, 'Windig': .9}
 # KI-Leitstelle (ohne menschliche Leitstelle). Die AI_*-Werte überschreibt westbummeln/settings.py per Env.
 # Abstand zwischen zwei Einsätzen: Zufall zwischen MIN und MAX Sekunden, geteilt durch (1 + freie GF-Fahrzeuge).
-AI_INCIDENT_MIN_GAP = 20
-AI_INCIDENT_MAX_GAP = 60
+AI_INCIDENT_MIN_GAP = 10
+AI_INCIDENT_MAX_GAP = 30
 # Gleichzeitig offene KI-Einsätze: besetzte Fahrzeuge × PER_PLAYER + EXTRA, höchstens AI_MAX_OPEN.
 AI_MAX_OPEN_PER_PLAYER = 1
-AI_MAX_OPEN_EXTRA = 1
+AI_MAX_OPEN_EXTRA = 2
 AI_MAX_OPEN = 8
-AI_MAX_WAITING = 2  # kein neuer Einsatz, solange so viele noch ganz ohne Fahrzeug warten
+AI_MAX_WAITING = 3  # kein neuer Einsatz, solange so viele noch ganz ohne Fahrzeug warten
 AI_SETTINGS = ('AI_INCIDENT_MIN_GAP', 'AI_INCIDENT_MAX_GAP', 'AI_MAX_OPEN_PER_PLAYER', 'AI_MAX_OPEN_EXTRA',
                'AI_MAX_OPEN', 'AI_MAX_WAITING')
 AI_REINFORCE_BELOW = 50  # weitere Fahrzeuge alarmiert die KI nur, solange der Einsatz unter 50 % ist
-# Stichworte der KI-Leitstelle: (Stichwort, Häufigkeit). Die Fahrzeugzahl ergibt sich aus der Stufe im Stichwort
-# (siehe needed_vehicles: F2 = 2, TH1 = 1, BMA = 1).
-AI_INCIDENT_TYPES = [
-    ('F1 · Kleinbrand', 3), ('F1 · Mülltonnenbrand', 2), ('F1 · PKW-Brand', 2),
-    ('F2 · Wohnungsbrand', 2), ('F2 · Kellerbrand', 1), ('F3 · Dachstuhlbrand', 1),
-    ('TH1 · Ölspur', 2), ('TH1 · Baum auf Straße', 2), ('TH1 · Türöffnung', 2),
-    ('TH1 · Wasser im Keller', 1), ('TH2 · Verkehrsunfall, eingeklemmte Person', 1),
-    ('BMA · Brandmeldeanlage', 3), ('ABC1 · Gasgeruch', 1),
-]
+AI_DISPATCH_STEP = 4  # Sekunden zwischen zwei Nachalarmierungen zum selben Einsatz (nacheinander)
+DLK_BONUS = 1.4  # Brandbekämpfung mit Drehleiter vor Ort geht so viel schneller
+# Stichworte der KI-Leitstelle: (Stichwort, Häufigkeit) aus dem Einsatzkatalog (game.einsaetze),
+# vor allem kleine Einsätze. Fahrzeugbedarf, Dauer und Kartendarstellung stehen ebenfalls dort.
+AI_INCIDENT_TYPES = einsaetze.ki_typen()
 VOICE_SIGNALS = ('offer', 'answer', 'candidate', 'bye', 'channel')
 DISPATCHER_ONLY = 'Nur die besetzte Leitstelle darf diese Aktion ausführen'
 UNCHANGED = object()  # Rückgabe einer Aktion, die den Raum nicht verändert hat (rev bleibt gleich)
@@ -148,6 +155,7 @@ def new_incident(title, address, pos, creator, now):
         'id': secrets.token_hex(4), 'title': title, 'address': address, 'pos': pos, 'creator': creator,
         'created': time.strftime('%H:%M:%S'), 'closed': False, 'assigned': [], 'working': False,
         'progress': 0, 'updated': now, 'sections': default_sections(), 'done': [],
+        'kind': einsaetze.einordnen(title),
     }
 
 
@@ -212,10 +220,30 @@ def _manual(v):
     return bool(v['owner'])
 
 
+def rolle(v):
+    """fw, dlk, rtw, nef – oder kdow (wird von der KI nicht alarmiert)."""
+    return ROLLE.get(str(v.get('kind', '')).split(' ')[0], 'kdow')
+
+
 def needed_vehicles(inc):
-    """Fahrzeugbedarf laut Stichwort: die Stufe (F2 = 2, B3 = 3, TH1 = 1); ohne Stufe (BMA …) 1."""
-    match = re.match(r'\s*[^\W\d_]+\s*(\d)', inc['title'])
-    return max(1, int(match.group(1))) if match else 1
+    """Fahrzeugbedarf insgesamt laut Einsatzart (game.einsaetze), z. B. Gebäudebrand 4 + DLK + RTW = 6."""
+    return einsaetze.gesamtbedarf(inc)
+
+
+def _assigned_roles(r, inc):
+    """Wie viele Fahrzeuge je Rolle zu einem Einsatz alarmiert sind."""
+    count = {}
+    for vid in inc['assigned']:
+        if vid in r['vehicles']:
+            role = rolle(r['vehicles'][vid])
+            count[role] = count.get(role, 0) + 1
+    return count
+
+
+def missing_roles(r, inc):
+    """Rollen, die laut Bedarf noch fehlen, in Alarmierungsreihenfolge (erst Löschfahrzeuge, dann DLK, RD)."""
+    need, have = einsaetze.bedarf(inc), _assigned_roles(r, inc)
+    return [role for role in einsaetze.ROLLEN for _ in range(max(0, need.get(role, 0) - have.get(role, 0)))]
 
 
 def ai_crew_block(r, inc):
@@ -316,17 +344,33 @@ def _crews(r):
     return [v for v in vehicles if v['status'] != 6]
 
 
-def _ai_vehicle(r, inc):
-    """Fahrzeug für die KI-Leitstelle: das nächste freie Spielerfahrzeug.
+def _ai_vehicle(r, inc, role='fw'):
+    """Fahrzeug für die KI-Leitstelle: das nächstgelegene freie Fahrzeug der Rolle.
 
-    Sitzt kein Spieler auf einem Fahrzeug, ein unbesetztes (ohne KdoW), wenn das erlaubt ist."""
-    crews = _crews(r)
-    if crews:
-        return min((v for v in crews if _free(v)), key=lambda v: _distance(v['base'], inc['pos']), default=None)
-    if not ai_mode(r):
-        return None
-    return next((v for v in r['vehicles'].values()
-                 if not v['owner'] and _free(v) and v['kind'] != 'KdoW'), None)
+    Zuerst Spielerfahrzeuge. Unbesetzte Fahrzeuge (KI-Besatzung) allein im Raum immer; im Mehrspielerbetrieb
+    nur Drehleiter und Rettungsdienst, Löschfahrzeuge bleiben den Spielern vorbehalten."""
+    def nearest(vehicles):
+        return min(vehicles, key=lambda v: _distance(v['base'], inc['pos']), default=None)
+
+    crew = nearest([v for v in _crews(r) if _free(v) and rolle(v) == role])
+    if crew or not (ai_mode(r) or role != 'fw'):
+        return crew
+    return nearest([v for v in r['vehicles'].values() if not v['owner'] and _free(v) and rolle(v) == role])
+
+
+def _ai_next_vehicle(r, inc):
+    """Nächstes fehlendes Fahrzeug für einen Einsatz.
+
+    Das erste Fahrzeug kommt immer aus der Hauptrolle (Löschfahrzeug, bei reinen RD-Einsätzen RTW);
+    danach die erste fehlende Rolle, für die gerade ein Fahrzeug frei ist."""
+    roles = list(dict.fromkeys(missing_roles(r, inc)))
+    if not inc['assigned']:
+        roles = roles[:1]
+    for role in roles:
+        v = _ai_vehicle(r, inc, role)
+        if v:
+            return v
+    return None
 
 
 def ai_open_limit(r):
@@ -376,19 +420,22 @@ def run_ai(r, now):
     if (now - r['ai_last'] >= ai_incident_gap(r) and len(open_incidents) < ai_open_limit(r)
             and waiting < AI_MAX_WAITING):
         changed = _ai_new_incident(r, now)
-    # Erst bekommt jeder offene Einsatz ein Fahrzeug, dann werden Einsätze bis zur Fahrzeugzahl aufgefüllt.
+    # Erst bekommt jeder offene Einsatz ein Fahrzeug, dann werden Einsätze bis zum Bedarf aufgefüllt –
+    # nacheinander (höchstens eines je AI_DISPATCH_STEP Sekunden) und jeweils das nächstgelegene freie.
     open_incidents = [i for i in r['incidents'] if not i['closed']]
     for inc in open_incidents:
         if not inc['assigned']:
-            v = _ai_vehicle(r, inc)
+            v = _ai_next_vehicle(r, inc)
             if v and ai_dispatch(r, inc, v, now):
+                inc['ai_next'] = now + AI_DISPATCH_STEP
                 changed = True
     for inc in open_incidents:
-        while len(inc['assigned']) < needed_vehicles(inc) and inc['progress'] < AI_REINFORCE_BELOW:
-            v = _ai_vehicle(r, inc)
-            if not v or not ai_dispatch(r, inc, v, now):
-                break
-            changed = True
+        if (inc['assigned'] and inc['progress'] < AI_REINFORCE_BELOW and now >= inc.get('ai_next', 0)
+                and missing_roles(r, inc)):
+            v = _ai_next_vehicle(r, inc)
+            if v and ai_dispatch(r, inc, v, now):
+                inc['ai_next'] = now + AI_DISPATCH_STEP
+                changed = True
     return changed
 
 
@@ -428,8 +475,19 @@ def weather_work_factor(r):
     return WORK_FACTOR.get(r['weather'], 1)
 
 
+def ensure_fleet(r):
+    """Räume von vor einer Fuhrpark-Erweiterung bekommen die neuen Fahrzeuge (DLK, RTW, NEF) nachgerüstet."""
+    for v in FLEET:
+        if v['id'] not in r['vehicles']:
+            r['vehicles'][v['id']] = {**v, 'owner': None, 'status': 2, 'incident': None, 'phase': 'wache',
+                                      'phase_at': 0}
+        else:
+            r['vehicles'][v['id']].setdefault('org', v['org'])
+
+
 def update(r, now=None):
     now = time.time() if now is None else now
+    ensure_fleet(r)
     changed = run_ai(r, now)
     if r['weather_mode'] == 'auto' and now - r['weather_at'] > 150:
         r['weather'] = WEATHER[int(now // 150) % len(WEATHER)]
@@ -505,12 +563,18 @@ def _latest_closed(incidents, count):
 
 def _progress_incident(r, inc, now):
     changed = False
+    # Gearbeitet wird mit Löschfahrzeugen/DLK; reine RD-Einsätze mit RTW/NEF.
+    working_roles = {'fw', 'dlk'} if einsaetze.bedarf(inc).get('fw') else {'rtw', 'nef'}
     active = [r['vehicles'][vid] for vid in inc['assigned']
               if vid in r['vehicles'] and r['vehicles'][vid]['phase'] == 'vorort'
-              and not released(r, r['vehicles'][vid])]
+              and not released(r, r['vehicles'][vid])
+              and rolle(r['vehicles'][vid]) in working_roles]
     if active:
         elapsed = now - inc.get('updated', now)
-        speed = min(3.5, 1.2 + len(active) * .55) * weather_work_factor(r)
+        # Kleine Einsätze sind schnell erledigt, große dauern länger; mit Drehleiter löscht es sich schneller.
+        speed = min(3.5, 1.2 + len(active) * .55) * weather_work_factor(r) * einsaetze.dauer(inc)
+        if any(rolle(v) == 'dlk' for v in active) and einsaetze.info(inc)['category'] == 'brand':
+            speed *= DLK_BONUS
         inc['progress'] = min(100, inc['progress'] + elapsed * speed)
         changed = True
         for section in inc.get('sections', {}).values():
@@ -611,8 +675,8 @@ def _send_home(r, v, now):
 
 def _snapshot_incident(r, inc):
     if not inc['closed']:
-        return {**inc, 'need': needed_vehicles(inc), 'ai_crew_block': ai_crew_block(r, inc)}
-    return {key: value for key, value in inc.items() if key != 'sections'}
+        return {**inc, **einsaetze.info(inc), 'need': needed_vehicles(inc), 'ai_crew_block': ai_crew_block(r, inc)}
+    return {**{key: value for key, value in inc.items() if key != 'sections'}, **einsaetze.info(inc)}
 
 
 def snapshot(r, now=None):
