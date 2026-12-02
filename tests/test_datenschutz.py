@@ -153,7 +153,7 @@ def test_delete_removes_player_from_all_rooms(player, game_client):
     assert first['owner_name'] == 'Ben'
     assert first['admin'] == ben.id
     messages = [entry['message'] for entry in first['radio']]
-    assert 'Florian1 hat das Spiel verlassen. Florian WB 3 HLF 20 ist wieder frei.' in messages
+    assert 'Florian1 hat das Spiel verlassen. Florian WB 3 KdoW ist wieder frei.' in messages
     assert 'Ben verwaltet jetzt den Raum.' in messages
     second = rooms.rooms[cleo.room]
     assert [p['name'] for p in second['players'].values()] == ['Cleo']

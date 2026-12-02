@@ -181,7 +181,7 @@ def test_kick_frees_vehicle_and_dispatcher():
     assert r['vehicles']['WB-3-KdoW']['owner'] is None
     assert r['vehicles']['WB-3-KdoW']['unattended_since'] == NOW  # KI übernimmt wie bei Verbindungsverlust
     assert r['radio'][-1]['message'] == ('Ben wurde von der Raumverwaltung entfernt. '
-                                         'Florian WB 3 HLF 20 ist wieder frei.')
+                                         'Florian WB 3 KdoW ist wieder frei.')
 
     act(r, 1, anna, 'kick', target=cleo)
     assert r['dispatcher'] is None
