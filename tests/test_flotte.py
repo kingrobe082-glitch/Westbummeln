@@ -303,7 +303,9 @@ def test_alter_raum_wird_auf_neue_flotte_umgestellt(caplog):
     assert inc['sections']['Hauptabschnitt']['vehicles'] == ['LZ5-LF20Wald-1']
     assert r['fleet_rev'] == 1
     assert 'Flotte umgestellt' in caplog.text and 'WB-9-Drehleiter' in caplog.text
-    # Das Spiel läuft weiter: Ankunft, Rückfahrt zur neuen Wache.
+    # Das Spiel läuft weiter: Ankunft, Rückfahrt zur neuen Wache. Die KI-Leitstelle pausiert, sonst
+    # alarmiert sie Bens frei stehendes Fahrzeug von der Einsatzstelle aus gleich weiter (Alarm aus Status 1).
+    r['ai_last'] = NOW + 10_000
     engine.update(r, NOW + 12)
     assert v['phase'] == 'vorort'
     engine._finish_incident(r, inc, NOW + 13, 'beendet')

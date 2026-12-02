@@ -420,9 +420,8 @@ def test_ki_leitstelle_laeuft_mit_mehreren_spielern_ohne_leitstelle(room, monkey
     engine.update(room, NOW)
     inc = room['incidents'][0]
     assert inc['creator'] == 'KI-Leitstelle'
-    # Nur Spielerfahrzeuge, und zwar das nächste zum Einsatzort.
-    nearest = min(('LZ5-LF20Wald-1', 'GH2-LF10-1'),
-                  key=lambda vid: engine._distance(room['vehicles'][vid]['base'], inc['pos']))
+    # Nur Spielerfahrzeuge, und zwar das mit der kürzesten Fahrzeit zum Einsatzort.
+    nearest = min(('LZ5-LF20Wald-1', 'GH2-LF10-1'), key=lambda vid: engine.eta(room, room['vehicles'][vid], inc['pos']))
     assert inc['assigned'] == [nearest]
 
 

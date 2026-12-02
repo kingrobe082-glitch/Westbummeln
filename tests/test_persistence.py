@@ -322,3 +322,22 @@ def test_waiting_vehicle_keeps_its_return_delay_over_restart():
     assert v['phase'] == 'vorort'
     act(r, 2, ben, 'return_home', arrival + DOWN + 2, 'Ben')
     assert v['phase'] == 'rueckfahrt'
+
+
+def test_vorbelastetes_fahrzeug_ueberlebt_neustart():
+    """Alarm aus Status 1 bzw. frei an der Einsatzstelle: Anfahrt ab dort und vorbelastet – auch nach Neustart."""
+    r, anna, ben = busy_room()
+    code = r['code']
+    v = r['vehicles']['LZ5-LF20Wald-1']
+    inc = r['incidents'][0]
+    arrival = v['phase_until']
+    act(r, 2, ben, 'status', arrival, 'Ben', status=4)
+    act(r, 1, anna, 'close', arrival, incident=inc['id'])
+    act(r, 1, anna, 'incident', arrival + 1, title='F1 · Kleinbrand', address='Werkstraße 3')
+    act(r, 1, anna, 'dispatch', arrival + 1, incident=r['incidents'][-1]['id'], vehicle='LZ5-LF20Wald-1')
+    assert v['vorbelastet'] and v['phase'] == 'anfahrt'
+    route, left = v['phase_route'], v['phase_until'] - (arrival + 1)
+    restart(arrival + 1 + DOWN)
+    v = rooms.rooms[code]['vehicles']['LZ5-LF20Wald-1']
+    assert v['vorbelastet'] is True and v['phase'] == 'anfahrt' and v['phase_route'] == route
+    assert v['phase_until'] == pytest.approx(arrival + 1 + DOWN + left)

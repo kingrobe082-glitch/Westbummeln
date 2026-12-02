@@ -44,12 +44,14 @@ $('fmeAcknowledge').onclick = () => {
 
 // Auswahl im Einsatz: Spielerfahrzeuge immer; unbesetzte (KI-Besatzung) nur, wenn der Server es erlaubt,
 // sonst ausgegraut mit Grund (z. B. „Bedarf gedeckt“ oder „erst freie Spielerfahrzeuge alarmieren“).
-// Hinter jedem Fahrzeug die voraussichtliche Fahrzeit vom Server (incident.eta), schnellstes zuerst.
+// Hinter jedem Fahrzeug die voraussichtliche Fahrzeit vom Server (incident.eta), schnellstes zuerst, bei
+// Gleichstand die Wache vor Fahrzeugen unterwegs. Alarmierbar sind auch Fahrzeuge in Status 1 auf der
+// Rückfahrt und frei an der Einsatzstelle: Der Server schickt für sie eine Fahrzeit (sonst fehlen sie).
 function vehicleOptions(incident) {
   const eta = incident.eta || {};
-  const free = state.vehicles.filter(v => v.phase === 'wache' && v.status !== 6 && !v.incident)
-    .sort((a, b) => (eta[a.id] ?? Infinity) - (eta[b.id] ?? Infinity));
-  const option = v => `<option value="${esc(v.id)}">${esc(v.call)}${WBFlotte.isKfz(v) ? '' : ' (mit Zugfahrzeug)'}${eta[v.id] != null ? ` · ca. ${eta[v.id]} s` : ''}</option>`;
+  const free = state.vehicles.filter(v => (v.phase === 'wache' && v.status !== 6 && !v.incident) || v.id in eta)
+    .sort((a, b) => (eta[a.id] ?? Infinity) - (eta[b.id] ?? Infinity) || (a.phase !== 'wache') - (b.phase !== 'wache'));
+  const option = v => `<option value="${esc(v.id)}">${esc(v.call)}${WBFlotte.isKfz(v) ? '' : ' (mit Zugfahrzeug)'}${eta[v.id] != null ? ` · ca. ${v.phase === 'wache' ? eta[v.id] : Math.max(5, Math.round(eta[v.id] / 5) * 5)} s` : ''}${unterwegsHinweis(v)}</option>`;
   const owned = free.filter(v => v.owner), crewless = free.filter(v => !v.owner);
   if (state.ai_mode) return free.map(option).join('');
   let markup = owned.length ? `<optgroup label="Spielerfahrzeuge">${owned.map(option).join('')}</optgroup>` : '';
@@ -60,6 +62,19 @@ function vehicleOptions(incident) {
     markup += `<optgroup label="${esc(label)}"${block ? ' disabled' : ''}>${crewless.map(option).join('')}</optgroup>`;
   }
   return markup;
+}
+
+// „ · S1 · auf Rückfahrt · Tank 42 %“ bzw. „ · S4 · frei am Einsatzort · vorbelastet“ (ohne Tank, z. B. ELW).
+// Ein Gespann unterwegs nennt seinen Anhänger. Fahrzeuge auf der Wache: nichts. Fahrzeit unterwegs in
+// 5-s-Schritten, damit die Liste beim Fahren nicht ständig springt.
+function unterwegsHinweis(v) {
+  if (v.phase === 'wache') return '';
+  const where = v.phase === 'rueckfahrt' ? 'auf Rückfahrt' : 'frei am Einsatzort';
+  const voll = state.tank_voll?.[v.kind];
+  const tank = typeof v.tank === 'number' ? v.tank : voll;  // volle Tanks schickt der Server nicht mit
+  const load = voll ? `Tank ${Math.round(tank / voll * 100)} %` : 'vorbelastet';
+  const towed = v.towing && state.vehicles.find(x => x.id === v.towing);
+  return ` · S${v.status} · ${where} · ${load}${towed ? ` · mit ${towed.call}` : ''}`;
 }
 
 function updateIncidents(markup) {

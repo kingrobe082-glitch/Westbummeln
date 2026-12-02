@@ -301,6 +301,40 @@ def _free(v):
     return v['phase'] == 'wache' and v['status'] in (1, 2) and not v['incident']
 
 
+def alarmable(r, v):
+    """Darf alarmiert werden: frei auf der Wache, Status 1 auf der Rückfahrt oder frei an der Einsatzstelle.
+
+    Lars: „Fahrzeuge können auch im Status 1 alarmiert werden. Sind dann halt vorbelastet und ggf. weniger
+    Wasser.“ Frei an der Einsatzstelle heißt: Maßnahmen abgeschlossen oder Einsatz beendet (released).
+    Unterwegs nur Kraftfahrzeuge; ein angehängter Anhänger kommt als Gespann mit seinem Zugfahrzeug.
+    Nie während der Anfahrt, bei der Arbeit, in Status 3, 4 (ohne Freigabe) oder 6."""
+    if _free(v):
+        return True
+    if not is_kfz(v) or v['status'] == 6:
+        return False
+    if v['phase'] == 'rueckfahrt':
+        return v['status'] == 1
+    return v['phase'] == 'vorort' and released(r, v)
+
+
+def alarm_eta(r, v, pos, now):
+    """Voraussichtliche Fahrzeit in Sekunden ab der aktuellen Position (auf der Wache = eta, mit Ausrückzeit).
+
+    Unterwegs ohne Ausrückzeit: Das Fahrzeug dreht einfach um, ein Gespann fährt als Gespann."""
+    if v['phase'] == 'wache':
+        return eta(r, v, pos)
+    return plan_trip(r, v, vehicle_position(v, now), pos)[1][-1]
+
+
+def alarm_note(v):
+    """Zusatz zur Alarmmeldung für ein Fahrzeug, das nicht von der Wache kommt (vor alarm() aufrufen)."""
+    if v['phase'] == 'wache':
+        return ''
+    if v['phase'] == 'rueckfahrt':
+        return ' Aus Status 1 alarmiert, vorbelastet.'
+    return ' Frei an der Einsatzstelle alarmiert, vorbelastet.'
+
+
 def _manual(v):
     """Sitzt ein Spieler auf dem Fahrzeug, gibt er den FMS-Status selbst (keine Automatik)."""
     return bool(v['owner'])
@@ -410,7 +444,7 @@ def ai_crew_block(r, inc):
                  and not released(r, r['vehicles'][vid]))
     if active >= need:
         return f'Bedarf gedeckt ({need} Fahrzeug{"e" if need > 1 else ""} laut Stichwort)'
-    if any(v['owner'] and _free(v) for v in r['vehicles'].values()):
+    if any(v['owner'] and alarmable(r, v) for v in r['vehicles'].values()):
         return 'erst freie Spielerfahrzeuge alarmieren'
     return ''
 
@@ -444,7 +478,10 @@ def alarm(r, inc, v, now, zug=None):
     Anhänger und Abrollbehälter brauchen ein freies Zugfahrzeug zug (siehe free_zug): Es wird
     mitalarmiert, holt den Anhänger an dessen Standort ab, und beide fahren als ein Gespann.
     Ein ELW übernimmt sofort die Einsatzleitung (höchstens einer je Einsatz).
-    Ein Spielerfahrzeug bleibt alarmiert auf der Wache, bis der GF Status 3 gibt (_status)."""
+    Ein Spielerfahrzeug bleibt alarmiert auf der Wache, bis der GF Status 3 gibt (_status).
+    Ein Fahrzeug unterwegs (siehe alarmable) fährt sofort ab seiner Position los, siehe _alarm_unterwegs."""
+    if is_kfz(v) and v['phase'] != 'wache':
+        return _alarm_unterwegs(r, inc, v, now)
     if is_kfz(v):
         zug, towed = v, None
     else:
@@ -469,16 +506,56 @@ def alarm(r, inc, v, now, zug=None):
     _depart(r, zug, inc, now)
 
 
+def _alarm_unterwegs(r, inc, v, now):
+    """Alarm für ein Fahrzeug in Status 1 auf der Rückfahrt oder frei an der Einsatzstelle.
+
+    Es verlässt seinen alten Einsatz, behält seinen Zustand (Tank, angehängter Anhänger) und gilt bis zur
+    Ankunft auf der Wache als vorbelastet. Keine Ausrückzeit und auch bei Spielerfahrzeugen kein Warten auf
+    Status 3: Die Besatzung sitzt schon im Fahrzeug und dreht einfach um."""
+    if rolle(v) == 'elw' and (other := leader(r, inc)) and other is not v:
+        raise ValueError(f'Einsatz hat bereits eine Einsatzleitung ({other["call"]})')
+    towed = r['vehicles'].get(v.get('towing') or '')
+    for x in filter(None, (v, towed)):
+        _leave_incident(r, x, inc)
+        _assign(inc, x)
+        x.update(incident=inc['id'], vorbelastet=True)
+    if massnahmen.ist_katalog(inc):
+        inc['mn']['zeiten'].setdefault('alarm', now)
+    if rolle(v) == 'elw':
+        _take_command(r, inc, v)
+    _depart(r, v, inc, now)
+
+
+def _leave_incident(r, v, new):
+    """Fahrzeug aus seinem bisherigen, noch offenen Einsatz austragen (Zuordnung, Abschnitte, Erledigt-Liste).
+
+    Ein abgeschlossener Einsatz bleibt unverändert, damit seine Fahrzeugliste erhalten bleibt."""
+    old = next((i for i in r['incidents'] if i['id'] == v.get('incident')), None)
+    if not old or old is new or old['closed']:
+        return
+    for listed in (old['assigned'], old.get('done', [])):
+        if v['id'] in listed:
+            listed.remove(v['id'])
+    for section in old.get('sections', {}).values():
+        if v['id'] in section['vehicles']:
+            section['vehicles'].remove(v['id'])
+
+
 def _depart(r, v, inc, now):
     """Ausrücken zur Einsatzstelle mit Status 3 über den schnellsten Weg; ein angekoppelter Anhänger fährt mit.
 
-    Steht der Anhänger an einem anderen Standort, holt das Zugfahrzeug ihn dort ab (ab da als Gespann)."""
+    Steht der Anhänger an einem anderen Standort, holt das Zugfahrzeug ihn dort ab (ab da als Gespann).
+    Unterwegs (Alarm aus Status 1) geht es ab der aktuellen Position los, ohne Ausrückzeit."""
     towed = r['vehicles'].get(v.get('towing') or '')
-    if towed:
-        legs = [(v['base'], towed['base'], False), (towed['base'], inc['pos'], True)]
+    on_station = v['phase'] == 'wache'
+    start = list(v['base']) if on_station else vehicle_position(v, now)
+    if towed and towed['phase'] != 'wache':
+        legs = [(start, inc['pos'], True)]  # Gespann ist schon unterwegs
+    elif towed:
+        legs = [(start, towed['base'], False), (towed['base'], inc['pos'], True)]
     else:
-        legs = [(v['base'], inc['pos'], False)]
-    _start_trip(v, 'anfahrt', *plan_legs(r, v, legs, departure_time(v)), now)
+        legs = [(start, inc['pos'], False)]
+    _start_trip(v, 'anfahrt', *plan_legs(r, v, legs, departure_time(v) if on_station else 0), now)
     v['status'] = 3
     v.pop('alarmed_at', None)
     if towed:
@@ -693,20 +770,25 @@ def _emit_meldungen(r, inc, v, author):
 
 
 def ai_dispatch(r, inc, v, now):
-    if not _free(v):
+    if not alarmable(r, v):
         return False
     zug = None
     if not is_kfz(v):
         zug = free_zug(r, v)
         if not zug:
             return False
+    name, note = alarm_name(v, zug), alarm_note(v)
     alarm(r, inc, v, now, zug)
-    emit(r, 'KI-Leitstelle', f'Alarm {alarm_name(v, zug)}: {inc["title"]}, {inc["address"]}.')
+    emit(r, 'KI-Leitstelle', f'Alarm {name}: {inc["title"]}, {inc["address"]}.{note}')
     return True
 
 
-def alarm_name(v, zug=None):
-    """Rufname für die Alarmmeldung; bei einem Gespann das Zugfahrzeug vorneweg."""
+def alarm_name(v, zug=None, r=None):
+    """Rufname für die Alarmmeldung; bei einem Gespann das Zugfahrzeug vorneweg.
+
+    Mit r auch für ein Gespann, das schon unterwegs ist (v zieht noch seinen Anhänger)."""
+    if not zug and r and (towed := r['vehicles'].get(v.get('towing') or '')) and v['phase'] != 'wache':
+        return f'{v["call"]} mit {towed["call"]}'
     return f'{zug["call"]} mit {v["call"]}' if zug else v['call']
 
 
@@ -716,21 +798,24 @@ def _crews(r):
     return [v for v in vehicles if v['status'] != 6]
 
 
-def _ai_vehicle(r, inc, role='fw'):
-    """Fahrzeug für die KI-Leitstelle: das nächstgelegene freie Fahrzeug der Rolle.
+def _ai_vehicle(r, inc, now, role='fw'):
+    """Fahrzeug für die KI-Leitstelle: das alarmierbare Fahrzeug der Rolle mit der kürzesten Fahrzeit.
 
-    Zuerst Spielerfahrzeuge. Unbesetzte Fahrzeuge (KI-Besatzung) allein im Raum immer; im Mehrspielerbetrieb
-    nur Drehleiter und Rettungsdienst, Löschfahrzeuge bleiben den Spielern vorbehalten."""
-    def nearest(vehicles):
-        return min(vehicles, key=lambda v: _distance(v['base'], inc['pos']), default=None)
+    Alarmierbar sind auch Fahrzeuge in Status 1 (siehe alarmable). Bei gleicher Fahrzeit (volle Sekunden)
+    gewinnt eines von der Wache (voller Tank, ausgeruht). Zuerst Spielerfahrzeuge. Unbesetzte Fahrzeuge
+    (KI-Besatzung) allein im Raum immer; im Mehrspielerbetrieb nur Drehleiter und Rettungsdienst,
+    Löschfahrzeuge bleiben den Spielern vorbehalten."""
+    def fastest(vehicles):
+        return min(vehicles, key=lambda v: (round(alarm_eta(r, v, inc['pos'], now)), not _free(v)), default=None)
 
-    crew = nearest([v for v in _crews(r) if _free(v) and rolle(v) == role])
+    crew = fastest([v for v in _crews(r) if is_kfz(v) and alarmable(r, v) and rolle(v) == role])
     if crew or not (ai_mode(r) or role != 'fw'):
         return crew
-    return nearest([v for v in r['vehicles'].values() if not v['owner'] and _free(v) and rolle(v) == role])
+    return fastest([v for v in r['vehicles'].values()
+                    if not v['owner'] and is_kfz(v) and alarmable(r, v) and rolle(v) == role])
 
 
-def _ai_next_vehicle(r, inc):
+def _ai_next_vehicle(r, inc, now):
     """Nächstes fehlendes Fahrzeug für einen Einsatz.
 
     Das erste Fahrzeug kommt immer aus der Hauptrolle (Löschfahrzeug, bei reinen RD-Einsätzen RTW);
@@ -739,7 +824,7 @@ def _ai_next_vehicle(r, inc):
     if not inc['assigned']:
         roles = roles[:1]
     for role in roles:
-        v = _ai_vehicle(r, inc, role)
+        v = _ai_vehicle(r, inc, now, role)
         if v:
             return v
     return None
@@ -821,7 +906,7 @@ def run_ai(r, now):
     # nacheinander (höchstens eines je AI_DISPATCH_STEP Sekunden) und jeweils das nächstgelegene freie.
     for inc in open_incidents:
         if not inc['assigned']:
-            v = _ai_next_vehicle(r, inc)
+            v = _ai_next_vehicle(r, inc, now)
             if v and ai_dispatch(r, inc, v, now):
                 inc['ai_next'] = now + AI_DISPATCH_STEP
                 changed = True
@@ -832,7 +917,7 @@ def run_ai(r, now):
             continue
         if (inc['assigned'] and inc['progress'] < AI_REINFORCE_BELOW and now >= inc.get('ai_next', 0)
                 and missing_roles(r, inc)):
-            v = _ai_next_vehicle(r, inc)
+            v = _ai_next_vehicle(r, inc, now)
             if v and ai_dispatch(r, inc, v, now):
                 inc['ai_next'] = now + AI_DISPATCH_STEP
                 changed = True
@@ -926,6 +1011,7 @@ def update(r, now=None):
             _stop(v, 'wache', v['base'], now)
             v['incident'] = None
             v['tank'] = float(massnahmen.tank_voll(v))  # auf der Wache wieder voll
+            v.pop('vorbelastet', None)  # ausgeruht (siehe _alarm_unterwegs)
             if v.get('towing'):
                 _decouple(r, v, now)
             if _coupled(r, v):
@@ -1148,9 +1234,10 @@ def _snapshot_incident(r, inc, now):
         shown = {key: value for key, value in inc.items() if key != 'mn'}  # Variante erst nach dem Erkunden
         if massnahmen.ist_katalog(inc):
             shown['massnahmen'] = massnahmen.snapshot(inc, r['vehicles'], now)
-        # Voraussichtliche Fahrzeit je freiem Fahrzeug, damit die Leitstelle beim Alarmieren abwägen kann.
-        etas = {v['id']: round(t) for v in r['vehicles'].values() if _free(v)
-                and (t := eta(r, v, inc['pos'])) is not None}
+        # Voraussichtliche Fahrzeit je alarmierbarem Fahrzeug (auch Status 1 ab seiner Position), damit die
+        # Leitstelle beim Alarmieren abwägen kann.
+        etas = {v['id']: round(t) for v in r['vehicles'].values() if alarmable(r, v)
+                and (t := alarm_eta(r, v, inc['pos'], now)) is not None}
         return {**shown, **einsaetze.info(inc), 'need': needed_vehicles(inc), 'ai_crew_block': ai_crew_block(r, inc),
                 'eta': etas}
     return {**{key: value for key, value in inc.items() if key != 'sections'}, **einsaetze.info(inc)}
@@ -1570,14 +1657,15 @@ def _dispatch(r, pid, p, data, now, is_developer):
     v = r['vehicles'].get(str(data.get('vehicle', '')))
     if not inc or inc['closed'] or not v:
         raise ValueError('Einsatz oder Fahrzeug nicht verfügbar')
-    if not _free(v):
+    if not alarmable(r, v):
         raise ValueError('Fahrzeug ist nicht frei')
     zug = _dispatch_zug(r, v, data)
     crew = zug or v  # ein Gespann fährt mit der Besatzung des Zugfahrzeugs
     if not crew['owner'] and (reason := ai_crew_block(r, inc)):
         raise ValueError(f'Unbesetztes Fahrzeug nicht alarmierbar: {reason}')
+    name, note = alarm_name(v, zug, r), alarm_note(v)
     alarm(r, inc, v, now, zug)
-    emit(r, 'Leitstelle', f'Alarm {alarm_name(v, zug)}: {inc["title"]}, {inc["address"]}.')
+    emit(r, 'Leitstelle', f'Alarm {name}: {inc["title"]}, {inc["address"]}.{note}')
 
 
 def _dispatch_zug(r, v, data):
