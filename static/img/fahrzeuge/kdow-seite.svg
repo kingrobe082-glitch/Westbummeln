@@ -1,38 +1,24 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 230 100" width="230" height="100">
-<!-- KdoW (Kommandowagen, SUV) in Seitenansicht, Front nach links – passend zur LF-20-Seitenansicht.
-     Eigene Zeichnung für Westbummeln. Wird auf der Karte nur gespiegelt, nicht gedreht. -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 440 250" width="440" height="250">
+<!-- KdoW (Kommandowagen) – Seitenansicht im Stil des LF-20-Fotos, Front nach links. Eigene Zeichnung für Westbummeln. -->
 <defs>
-  <linearGradient id="lack" x1="0" y1="0" x2="0" y2="1">
-    <stop offset="0" stop-color="#f03a30"/><stop offset="1" stop-color="#b81815"/>
-  </linearGradient>
-  <linearGradient id="glas" x1="0" y1="0" x2="0" y2="1">
-    <stop offset="0" stop-color="#3b4652"/><stop offset="1" stop-color="#1b2229"/>
-  </linearGradient>
+<linearGradient id="red" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f0302a"/><stop offset=".55" stop-color="#d8141b"/><stop offset="1" stop-color="#b30f15"/></linearGradient>
+<linearGradient id="white" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#dcdad3"/></linearGradient>
+<linearGradient id="glass" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#3a4550"/><stop offset=".5" stop-color="#232a31"/><stop offset="1" stop-color="#101418"/></linearGradient>
+<linearGradient id="shutter" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#e3e6e8"/><stop offset="1" stop-color="#a9afb4"/></linearGradient>
+<linearGradient id="alu" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#e6e9eb"/><stop offset="1" stop-color="#8f969c"/></linearGradient>
+<radialGradient id="rim" cx=".45" cy=".4" r=".6"><stop offset="0" stop-color="#eef0f2"/><stop offset=".7" stop-color="#a8aeb3"/><stop offset="1" stop-color="#6c7378"/></radialGradient>
+<radialGradient id="blue" cx=".5" cy=".4" r=".6"><stop offset="0" stop-color="#d6ecff"/><stop offset=".45" stop-color="#3b8dff"/><stop offset="1" stop-color="#1238a8"/></radialGradient>
 </defs>
-<!-- Blaulichtbalken -->
-<rect x="96" y="2" width="56" height="8" rx="3" fill="#1f3fbf" stroke="#0d1a55" stroke-width="1.5"/>
-<rect x="99" y="3.5" width="18" height="4.5" rx="2" fill="#6fb6ff"/>
-<rect x="131" y="3.5" width="18" height="4.5" rx="2" fill="#6fb6ff"/>
-<!-- Karosserie -->
-<path d="M10 64 L12 50 Q14 42 24 41 L62 37 L84 15 Q88 10 95 10 L208 10 Q218 10 219 19 L221 64 Q221 74 211 74 L20 74 Q10 74 10 64 Z" fill="url(#lack)" stroke="#5a0a08" stroke-width="2"/>
-<!-- weiße Schwellerzone wie beim LF 20 -->
-<path d="M11 62 L220 62 L220 66 Q220 74 211 74 L20 74 Q11 74 11 66 Z" fill="#f2f2f2"/>
-<!-- Fenster -->
-<path d="M68 38 L88 17 Q90 15 94 15 L112 15 L112 38 Z" fill="url(#glas)"/>
-<rect x="117" y="15" width="44" height="23" rx="2" fill="url(#glas)"/>
-<rect x="166" y="15" width="47" height="23" rx="3" fill="url(#glas)"/>
-<!-- Türfugen und Griffe -->
-<path d="M114 15 L114 62 M163 15 L163 62" stroke="#7d100d" stroke-width="1.5"/>
-<rect x="132" y="42" width="9" height="2.5" rx="1" fill="#3a0605"/>
-<rect x="180" y="42" width="9" height="2.5" rx="1" fill="#3a0605"/>
-<!-- gelbe Warnstreifen -->
-<rect x="14" y="50" width="206" height="6" fill="#f4e400"/>
-<rect x="12" y="44" width="10" height="5" rx="1" fill="#fff3b0"/>
-<rect x="214" y="22" width="5" height="12" rx="1" fill="#e0221b" stroke="#7d100d"/>
-<!-- Beschriftung -->
-<text x="116" y="70" font-family="Arial,Helvetica,sans-serif" font-size="8" font-weight="700" fill="#b81815" text-anchor="middle">FEUERWEHR</text>
-<!-- Räder -->
-<g fill="#1a1a1a"><circle cx="50" cy="74" r="16"/><circle cx="183" cy="74" r="16"/></g>
-<g fill="#b9bec4" stroke="#6d7379" stroke-width="1.5"><circle cx="50" cy="74" r="8"/><circle cx="183" cy="74" r="8"/></g>
-<g fill="#6d7379"><circle cx="50" cy="74" r="2.5"/><circle cx="183" cy="74" r="2.5"/></g>
+<path d="M14 206 L16 156 Q18 140 36 138 L96 134 L132 94 Q138 88 150 88 L410 88 Q426 88 428 104 L432 196 Q432 210 418 210 L30 210 Q14 210 14 206 Z" fill="url(#red)" stroke="#8e0b10" stroke-width="2.5"/>
+<path d="M104 134 L138 92 Q142 96 150 96 L176 96 L176 134 Z" fill="url(#glass)"/><rect x="184" y="96" width="99" height="46" rx="3" fill="url(#glass)"/><rect x="291" y="96" width="110" height="38" rx="4" fill="url(#glass)"/>
+<path d="M180 84 L180 198 M287 84 L287 198" stroke="#8e0b10" stroke-width="2"/>
+<rect x="16" y="174" width="414" height="9" fill="#e9f700"/>
+<path d="M428 146 L428 162 L380 174 L348 174 Z" fill="#e9f700"/>
+<rect x="18" y="154" width="16" height="9" rx="2" fill="#fff8d8" stroke="#9a9a8a"/>
+<text x="229" y="158" font-family="Arial,Helvetica,sans-serif" font-size="15" font-weight="900" font-style="italic" fill="#fff" text-anchor="middle">FEUERWEHR</text>
+<g transform="translate(118 140) scale(0.8)"><path d="M0 0h22v16q0 10-11 14q-11-4-11-14z" fill="#fff" stroke="#9aa0a6" stroke-width="1"/><path d="M2 2h8v14h-8z" fill="#e9c400"/><path d="M12 2h8v14h-8z" fill="#2f8f3a"/><path d="M16 3l3 6h-2l2 5h-6l2-5h-2z" fill="#1b5e20"/><path d="M1 19q5-3 10 0t10 0v2q-5 3-10 0t-10 0z" fill="#2a74c9"/></g>
+<rect x="96" y="126" width="12" height="14" rx="3" fill="#15191d"/>
+<rect x="190" y="75" width="80" height="14" rx="5" fill="#0f2a7a"/><rect x="193" y="77" width="74" height="9" rx="4" fill="url(#blue)"/><ellipse cx="230.0" cy="82.0" rx="56" ry="14" fill="#4aa3ff" opacity=".18"/>
+<path d="M40 210 A38 38 0 0 1 116 210 Z" fill="#0e1012"/><circle cx="78" cy="204" r="32" fill="#1b1d1f"/><circle cx="78" cy="204" r="28" fill="none" stroke="#2c2f32" stroke-width="3"/><circle cx="78" cy="204" r="18.6" fill="url(#rim)" stroke="#5d6469" stroke-width="1.5"/><circle cx="91.0" cy="204.0" r="2.2" fill="#5d6469"/><circle cx="88.5" cy="211.6" r="2.2" fill="#5d6469"/><circle cx="82.0" cy="216.4" r="2.2" fill="#5d6469"/><circle cx="74.0" cy="216.4" r="2.2" fill="#5d6469"/><circle cx="67.5" cy="211.6" r="2.2" fill="#5d6469"/><circle cx="65.0" cy="204.0" r="2.2" fill="#5d6469"/><circle cx="67.5" cy="196.4" r="2.2" fill="#5d6469"/><circle cx="74.0" cy="191.6" r="2.2" fill="#5d6469"/><circle cx="82.0" cy="191.6" r="2.2" fill="#5d6469"/><circle cx="88.5" cy="196.4" r="2.2" fill="#5d6469"/><circle cx="78" cy="204" r="6.4" fill="#454b50"/>
+<path d="M324 210 A38 38 0 0 1 400 210 Z" fill="#0e1012"/><circle cx="362" cy="204" r="32" fill="#1b1d1f"/><circle cx="362" cy="204" r="28" fill="none" stroke="#2c2f32" stroke-width="3"/><circle cx="362" cy="204" r="18.6" fill="url(#rim)" stroke="#5d6469" stroke-width="1.5"/><circle cx="375.0" cy="204.0" r="2.2" fill="#5d6469"/><circle cx="372.5" cy="211.6" r="2.2" fill="#5d6469"/><circle cx="366.0" cy="216.4" r="2.2" fill="#5d6469"/><circle cx="358.0" cy="216.4" r="2.2" fill="#5d6469"/><circle cx="351.5" cy="211.6" r="2.2" fill="#5d6469"/><circle cx="349.0" cy="204.0" r="2.2" fill="#5d6469"/><circle cx="351.5" cy="196.4" r="2.2" fill="#5d6469"/><circle cx="358.0" cy="191.6" r="2.2" fill="#5d6469"/><circle cx="366.0" cy="191.6" r="2.2" fill="#5d6469"/><circle cx="372.5" cy="196.4" r="2.2" fill="#5d6469"/><circle cx="362" cy="204" r="6.4" fill="#454b50"/>
 </svg>
