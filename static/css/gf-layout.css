@@ -30,7 +30,7 @@ body.gf-mode #vehiclesPanel{order:1}
   /* Karte breiter; rechts eigenes Fahrzeug oben, darunter die Leiste.
      Die Karte läuft über beide Zeilen; die zweite Zeile ist flexibel und nimmt den Rest der
      Kartenhöhe auf, damit unter dem Statusbereich keine Lücke vor der Leiste entsteht. */
-  body.gf-mode main{grid-template-columns:minmax(0,1.7fr) minmax(330px,1fr);grid-template-rows:auto auto 1fr}
+  body.gf-mode main{grid-template-columns:minmax(0,2.3fr) minmax(330px,1fr);grid-template-rows:auto auto 1fr}
   body.gf-mode #mapPanel{grid-column:1;grid-row:span 2}
   body.gf-mode #controlPanel,body.gf-mode #vehiclesPanel{grid-column:2}
   /* Unter der Karte ist rechts nichts mehr: Einsätze über die volle Breite */

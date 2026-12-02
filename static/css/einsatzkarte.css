@@ -79,3 +79,20 @@
   .inc-wartet .inc-badge,.inc-new,.flame,.smoke,.boom,.sos,.blue{animation:none!important}
   .smoke{opacity:.6}
 }
+
+/* Zoombare Karte (static/js/kartenzoom.js): #mapStage wird vergrößert und verschoben */
+.mapStage{position:absolute;left:0;top:0;width:100%;height:100%}
+.mapStage>img{width:100%;height:100%;object-fit:fill;display:block;user-select:none;-webkit-user-drag:none}
+.map{touch-action:pan-y;cursor:default}
+.map.zoomed{cursor:grab;touch-action:none}
+.map.dragging{cursor:grabbing}
+.mapZoom{position:absolute;right:8px;bottom:8px;z-index:6;display:flex;flex-direction:column;align-items:center;gap:4px}
+.mapZoom button{width:34px;height:34px;min-height:0;padding:0;border-radius:8px;background:#0b1420e0;border:1px solid #ffffff40;
+  color:#fff;font:700 18px/1 system-ui,Arial,sans-serif;cursor:pointer}
+.mapZoom button:hover{background:#1d3550}
+.mapZoomLevel{padding:1px 5px;border-radius:6px;background:#0b1420d0;color:#e8edf2;font:600 10px/1.4 system-ui,Arial,sans-serif}
+.map:fullscreen{background:#0b0d10;border:0}
+@media(max-width:600px){.mapZoom button{width:30px;height:30px;font-size:16px}}
+/* Ersatz-Vollbild: Karte füllt das Fenster */
+.map.mapMax{position:fixed;inset:0;z-index:3000;width:auto;height:auto;aspect-ratio:auto;border:0;background:#0b0d10}
+body.mapMaxOpen{overflow:hidden}
