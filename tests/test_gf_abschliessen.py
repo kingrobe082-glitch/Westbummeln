@@ -189,10 +189,10 @@ def test_abschliessen_nur_fuer_eigenes_fahrzeug_am_einsatz(room, einsatz):
 
 
 def test_katalog_einsatz_wird_ueber_massnahmen_abgeschlossen(room, einsatz):
-    """Einsätze mit Maßnahmenkatalog (inc['stichwort']) haben eigene Abschlussregeln."""
+    """Einsätze mit Maßnahmenkatalog (Zustand in inc['mn']) haben eigene Abschlussregeln."""
     ls, ben, inc, now = einsatz
     now = work_until(room, inc, engine.COMPLETE_MIN, now)
-    inc['stichwort'] = 'B 1'
+    inc['mn'] = {'katalog': 'B 1'}
     with pytest.raises(ValueError, match='über die Maßnahmen im Panel abschließen'):
         act(room, ben, 2, 'complete', now=now, incident=inc['id'])
     assert not inc['closed']
