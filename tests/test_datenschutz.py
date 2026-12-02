@@ -126,7 +126,9 @@ def test_delete_removes_player_from_all_rooms(player, game_client):
     # Raum 1: Florian1 ist Besitzer und fährt ein Fahrzeug, Ben spielt mit.
     player.create()
     own_room = player.room
-    assert player.api('claim', vehicle='WB-3-HLF20').status_code == 200
+    # Allein im Raum alarmiert die KI-Leitstelle beim ersten Abruf sofort nach AAO (evtl. auch das RW).
+    rooms.rooms[own_room]['ai_last'] = 10 ** 12
+    assert player.api('claim', vehicle='LZ4-RW-1').status_code == 200
     ben = game_client()
     ben.account('register', name='Ben', email='ben@example.com', password='Ben-Funkwort-1')
     ben.room = own_room
@@ -149,11 +151,11 @@ def test_delete_removes_player_from_all_rooms(player, game_client):
 
     first = rooms.rooms[own_room]
     assert [p['name'] for p in first['players'].values()] == ['Ben']
-    assert first['vehicles']['WB-3-HLF20']['owner'] is None
+    assert first['vehicles']['LZ4-RW-1']['owner'] is None
     assert first['owner_name'] == 'Ben'
     assert first['admin'] == ben.id
     messages = [entry['message'] for entry in first['radio']]
-    assert 'Florian1 hat das Spiel verlassen. Florian WB 3 HLF 20 ist wieder frei.' in messages
+    assert 'Florian1 hat das Spiel verlassen. Florian Westbummeln 4 RW-1 ist wieder frei.' in messages
     assert 'Ben verwaltet jetzt den Raum.' in messages
     second = rooms.rooms[cleo.room]
     assert [p['name'] for p in second['players'].values()] == ['Cleo']
@@ -329,7 +331,7 @@ def test_privacy_page_has_no_age_gate(client):
 
 def test_privacy_links_on_start_page(client):
     html = client.get('/').content.decode()
-    assert '<footer class="siteFooter small"><a href="/datenschutz">Datenschutz</a></footer>' in html
+    assert '<footer class="siteFooter small"><a href="/datenschutz">Datenschutz</a>' in html
     assert 'Mit der Registrierung' in html
     assert 'id="exportData"' in html and 'id="deleteForm"' in html
 

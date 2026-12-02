@@ -15,6 +15,11 @@ def room():
     return r
 
 
+def fw(room, unit):
+    """Erstes Löschfahrzeug (Rolle fw) eines Standorts aus der Flotte (game/flotte.py)."""
+    return next(v for v in room['vehicles'].values() if v['unit'] == unit and engine.rolle(v) == 'fw')
+
+
 def mid(a, b, t):
     return (a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t)
 
@@ -49,7 +54,7 @@ def test_main_road_is_faster_than_dirt_track():
 
 
 def test_travel_time_grows_with_distance(room):
-    v = room['vehicles']['WB-2-HLF20']  # FW Altstadt
+    v = fw(room, 'LZ2')  # FW Altstadt
     places = ('Hauptstraße', 'Kirchstraße', 'Werkstraße')
     near, middle, far = (engine.eta(room, v, engine.locate(name)) for name in places)
     assert engine.DEPARTURE_TIME < near < middle < far
@@ -57,8 +62,8 @@ def test_travel_time_grows_with_distance(room):
 
 def test_travel_times_are_playable(room):
     """Kurze Fahrt im Ort ~8–12 s, quer über die Karte ~25–35 s."""
-    short = engine.eta(room, room['vehicles']['WB-2-HLF20'], engine.locate('Kirchstraße'))
-    across = engine.eta(room, room['vehicles']['WB-6-HLF20'], engine.locate('Werkstraße'))
+    short = engine.eta(room, fw(room, 'LZ2'), engine.locate('Kirchstraße'))
+    across = engine.eta(room, fw(room, 'GH1'), engine.locate('Werkstraße'))  # GH Birkenhof im Nordwesten
     assert 6 <= short <= 12
     assert 25 <= across <= 35
 
@@ -74,8 +79,8 @@ def real_time(points):
 
 
 def test_fastest_route_takes_detour_over_main_road():
-    """Von FW Ost zum Am Rathauspark: Der schnellste Weg ist länger als der kürzeste, aber schneller."""
-    start, target = engine.BASE[4], engine.locate('Am Rathauspark')
+    """Von LZ6 (Osten) zum Am Rathauspark: Der schnellste Weg ist länger als der kürzeste, aber schneller."""
+    start, target = engine.BASE['LZ6'], engine.locate('Am Rathauspark')
     equal = {road: 100 for road in strassen.CLASSES}  # alle Straßen gleich schnell = kürzester Weg
     shortest = strassen.route(start, target, equal)
     fastest, times = strassen.plan(start, target)
@@ -85,7 +90,7 @@ def test_fastest_route_takes_detour_over_main_road():
 
 
 def test_weather_slows_down_and_mud_slows_tracks_even_more(room):
-    v = room['vehicles']['WB-3-HLF20']  # FW Nord
+    v = fw(room, 'LZ4')  # FW Nord
     target = engine.locate('Feldweg')
     town = engine.locate('Flurstraße')
     sunny = engine.eta(room, v, town) - engine.DEPARTURE_TIME
@@ -101,14 +106,14 @@ def test_weather_slows_down_and_mud_slows_tracks_even_more(room):
 
 def test_command_car_is_a_bit_faster(room):
     target = engine.locate('Werkstraße')
-    hlf = engine.eta(room, room['vehicles']['WB-1-HLF20'], target)
-    kdow = engine.eta(room, room['vehicles']['WB-1-KdoW'], target)
+    hlf = engine.eta(room, room['vehicles']['LZ6-HLF20-1'], target)
+    kdow = engine.eta(room, room['vehicles']['LZ6-KdoWLage-1'], target)
     assert kdow < hlf < kdow * 1.25
 
 
 def test_vehicle_is_slower_on_the_track(room):
     """Auf dem Feldweg braucht das Fahrzeug je Meter sichtbar länger als auf der Hauptstraße."""
-    v = room['vehicles']['WB-3-HLF20']
+    v = fw(room, 'LZ4')
     route, times = engine.plan_trip(room, v, v['base'], engine.locate('Feldweg'))
     steps = [(strassen.distance(a, b) / (t2 - t1), strassen._project(mid(a, b, .5))[1])
              for a, b, t1, t2 in zip(route, route[1:], times, times[1:], strict=False) if t2 > t1]
@@ -125,14 +130,14 @@ def test_alarm_fixes_route_and_timetable(room):
                   1, 'Anna', False, NOW)
     inc = room['incidents'][-1]
     snap = engine.snapshot(room, NOW)['incidents'][-1]
-    v = room['vehicles']['WB-4-HLF20']
-    assert snap['eta']['WB-4-HLF20'] == round(engine.eta(room, v, inc['pos']))
+    v = room['vehicles']['LZ6-HLF20-1']
+    assert snap['eta']['LZ6-HLF20-1'] == round(engine.eta(room, v, inc['pos']))
     engine.handle(room, {'action': 'dispatch', 'id': ls, 'incident': inc['id'], 'vehicle': v['id']},
                   1, 'Anna', False, NOW)
     assert v['phase_times'][0] == engine.DEPARTURE_TIME
     assert v['phase_until'] - NOW == pytest.approx(v['phase_times'][-1])
     assert abs(v['phase_until'] - NOW - snap['eta'][v['id']]) <= .5
-    assert 'WB-4-HLF20' not in engine.snapshot(room, NOW)['incidents'][-1]['eta']  # nicht mehr frei
+    assert 'LZ6-HLF20-1' not in engine.snapshot(room, NOW)['incidents'][-1]['eta']  # nicht mehr frei
     # Während der Ausrückzeit steht das Fahrzeug noch an der Wache.
     assert engine.vehicle_position(v, NOW + engine.DEPARTURE_TIME - .1) == list(v['base'])
     # Kein Sprung bei der Ankunft: kurz davor fast am Ziel, danach genau dort, Status 4.
@@ -146,7 +151,7 @@ def test_alarm_fixes_route_and_timetable(room):
 
 
 def test_timetable_is_json_serializable(room):
-    v = room['vehicles']['WB-1-HLF20']
+    v = room['vehicles']['LZ1-HLF20-1']
     inc = engine.new_incident('F1', 'Marktplatz', engine.locate('Marktplatz'), 'Anna', NOW)
     room['incidents'].append(inc)
     engine.alarm(room, inc, v, NOW)
@@ -159,3 +164,64 @@ def test_timetable_is_json_serializable(room):
 def test_speeds_come_from_settings(settings):
     assert strassen.SPEED == settings.DRIVE_SPEED
     assert engine.DEPARTURE_TIME == settings.DRIVE_DEPARTURE_TIME
+
+
+def test_player_vehicle_has_no_extra_departure_time(room):
+    """Spielerfahrzeuge rücken mit Status 3 des GF aus; die Ausrückzeit zählt nur für KI-Besatzungen."""
+    v = fw(room, 'LZ2')
+    target = engine.locate('Werkstraße')
+    crewless = engine.eta(room, v, target)
+    v['owner'] = 'spieler'
+    assert engine.departure_time(v) == 0
+    assert engine.eta(room, v, target) == pytest.approx(crewless - engine.DEPARTURE_TIME)
+
+
+# ------------------------------------------------------------ Gespanne und neue Standorte (Flotte #52)
+
+def test_every_station_reaches_every_place(room):
+    """Wachen, Gerätehäuser und FTZ: Jede Fahrt hat einen Zeitplan und spielbare Dauer."""
+    for unit in engine.BASE:
+        v = next(v for v in room['vehicles'].values() if v['unit'] == unit and engine.is_kfz(v))
+        for name, x, y in engine.PLACES:
+            route, times = engine.plan_trip(room, v, v['base'], (x, y), engine.DEPARTURE_TIME)
+            assert len(route) == len(times) and times == sorted(times), (unit, name)
+            assert 3 < times[-1] < 60, (unit, name, times[-1])
+
+
+def test_combination_is_slower_than_the_truck_alone(room):
+    zug = room['vehicles']['LZ2-WLF-1']
+    target = engine.locate('Werkstraße')
+    alone = engine.plan_trip(room, zug, zug['base'], target)[1][-1]
+    zug['towing'] = 'LZ2-AB-Wasser-1'
+    towed = engine.plan_trip(room, zug, zug['base'], target)[1][-1]
+    assert towed == pytest.approx(alone * engine.TOW_SLOWDOWN, rel=.01)
+
+
+def test_truck_picks_up_trailer_at_its_station_then_drives_slower(room):
+    """WLF des FTZ holt den Abrollbehälter an Wache LZ5 ab: Umweg über LZ5, ab dort als Gespann."""
+    zug, ab = room['vehicles']['FTZ-WLF-1'], room['vehicles']['LZ5-AB-Wald-1']
+    inc = engine.new_incident('TH1 · Baum auf Straße', 'Werkstraße 3', engine.locate('Werkstraße'), 'Anna', NOW)
+    room['incidents'].append(inc)
+    engine.alarm(room, inc, ab, NOW, zug=zug)
+    assert zug['towing'] == ab['id'] and zug['phase'] == 'anfahrt'
+    route, times = zug['phase_route'], zug['phase_times']
+    assert list(ab['base']) in route
+    pickup = route.index(list(ab['base']))
+    to_pickup = engine.plan_legs(room, zug, [(zug['base'], ab['base'], False)])[1][-1]
+    assert times[pickup] == pytest.approx(engine.departure_time(zug) + to_pickup, abs=.05)
+    second = engine.plan_legs(room, zug, [(ab['base'], inc['pos'], True)])[1][-1]
+    assert times[-1] - times[pickup] == pytest.approx(second, abs=.05)
+    # Der Abrollbehälter fährt mit: gleicher Zeitplan, im Snapshot am Zugfahrzeug gezeichnet.
+    assert ab['phase_times'] == times and ab['phase_until'] == zug['phase_until']
+    snap = {v['id']: v for v in engine.snapshot(room, NOW)['vehicles']}
+    assert 'phase_times' not in snap[ab['id']] and 'phase_times' in snap[zug['id']]
+
+
+def test_eta_of_trailer_includes_pickup(room):
+    ab = room['vehicles']['LZ5-AB-Wald-1']
+    target = engine.locate('Werkstraße')
+    zug = engine.free_zug(room, ab)
+    assert zug is not None
+    expected = engine.plan_legs(room, zug, [(zug['base'], ab['base'], False), (ab['base'], target, True)],
+                                engine.departure_time(zug))[1][-1]
+    assert engine.eta(room, ab, target) == pytest.approx(expected)

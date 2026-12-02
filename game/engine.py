@@ -9,28 +9,48 @@ Die Logik stammt aus dem alten server.py; Welle 2C hat Fahrzeiten, Einsatzliste 
 import itertools
 import json
 import random
-import re
 import secrets
 import time
 from collections import deque
 
-from game import strassen
+from game import aao, einsaetze, flotte, massnahmen, strassen
 from game.parsing import to_int
 
+# Die Flotte steht in game/flotte.py (Einheiten, Typen, Fahrzeuge der FF Westbummeln).
 # Koordinaten beziehen sich auf die vollständige Originalkarte inklusive Legende.
-BASE = {1: (.235, .55), 2: (.466, .51), 3: (.565, .215), 4: (.827, .46), 5: (.548, .80), 6: (.276, .15)}
-FLEET = [
-    {
-        'id': f'WB-{unit}-{kind.replace(" ", "")}',
-        'call': f'Florian WB {unit} {kind}',
-        'unit': unit,
-        'kind': kind,
-        'seats': 3 if kind == 'KdoW' else 9,
-        'base': BASE[unit],
-    }
-    for unit in range(1, 7)
-    for kind in ('HLF 20', 'KdoW', 'LF 20')
-]
+BASE = {kennung: tuple(e['pos']) for kennung, e in flotte.EINHEITEN.items()}
+# Felder eines Fahrzeugs, die sich im Spiel nicht ändern (außer Rufname/Sitze über die Raumeinstellungen).
+# Sie gehen nur an das Frontend, wenn es sie noch nicht hat (siehe snapshot, fleet_rev).
+STATIC_KEYS = ('call', 'unit', 'kind', 'kategorie', 'grafik', 'seats', 'base', 'org')
+
+
+def _fleet_entry(f):
+    typ = flotte.TYPEN[f['typ']]
+    rd = f['einheit'] == 'RD'
+    return {'id': f['id'], 'call': f['rufname'], 'unit': f['einheit'], 'kind': f['typ'],
+            'kategorie': typ['kategorie'], 'grafik': typ['grafik'], 'seats': typ['sitze'],
+            'base': tuple(f['pos']) if rd else BASE[f['einheit']], 'org': 'rd' if rd else 'fw'}
+
+
+# Feuerwehr (game/flotte.py) und Rettungsdienst (3 RTW, 1 NEF). DLK und ELW der Flotte nutzen die Rollen
+# aus game.einsaetze: die KI schickt DLK zu größeren Bränden, ein ELW übernimmt die Einsatzleitung (_elw_take).
+FLEET = [_fleet_entry(f) for f in flotte.FAHRZEUGE + flotte.RD_FAHRZEUGE]
+# Rolle für Fahrzeuge ohne Eintrag in flotte.TYPEN (ältere Räume): erstes Wort des Typs.
+ROLLE = {'HLF': 'fw', 'LF': 'fw', 'DLK': 'dlk', 'RTW': 'rtw', 'NEF': 'nef', 'ELW': 'elw'}
+# Fahrzeug-IDs vor der echten Flotte („WB-1-HLF20“ …) → neue IDs, möglichst an derselben Wachposition und
+# mit derselben Rolle. Die alten Wachen 1–5 lagen dort, wo heute LZ 5, LZ 2, LZ 4, LZ 6 und LZ 3 stehen;
+# die alte Wache 6 (Nordwest) hat keine Einheit mehr, ihre Fahrzeuge gehen an LZ 1 Mitte.
+ALT_IDS = {
+    'WB-1-HLF20': 'LZ5-LF20Wald-1', 'WB-1-LF20': 'LZ1-HLF20-2', 'WB-1-KdoW': 'LZ5-KdoWWald-1',
+    'WB-2-HLF20': 'LZ2-MLF-1', 'WB-2-LF20': 'LZ2-MLF-2', 'WB-2-KdoW': 'LZ2-MTW-1',
+    'WB-3-HLF20': 'LZ4-HLF10-1', 'WB-3-LF20': 'LZ4-HLF10-2', 'WB-3-KdoW': 'LZ4-RW-1',
+    'WB-4-HLF20': 'LZ6-HLF20-1', 'WB-4-LF20': 'GH2-LF10-1', 'WB-4-KdoW': 'LZ6-KdoWLage-1',
+    'WB-5-HLF20': 'LZ3-HLF20-1', 'WB-5-LF20': 'GH4-LF10-1', 'WB-5-KdoW': 'LZ3-MZF-1',
+    'WB-6-HLF20': 'LZ1-HLF20-1', 'WB-6-LF20': 'LZ1-LF20-1', 'WB-6-KdoW': 'LZ1-MTW-1',
+    # Erweiterungen aus #53/#54 (Drehleiter, Rettungsdienst, Einsatzleitwagen)
+    'WB-2-DLK23': 'LZ1-DLK2312-1', 'WB-2-ELW1': 'FTZ-ELW1-1', 'WB-4-ELW2': 'FTZ-ELW2-1',
+    'WB-1-RTW': 'RD-RTW-1', 'WB-4-RTW': 'RD-RTW-2', 'WB-5-RTW': 'RD-RTW-3', 'WB-2-NEF': 'RD-NEF-1',
+}
 # Straßenpositionen wurden anhand der vom Spieler gelieferten Karte bestimmt.
 PLACES = [
     ('Hauptstraße', .39, .53), ('Marktplatz', .41, .65), ('Schulstraße', .59, .38),
@@ -46,10 +66,16 @@ PLACES = [
     ('Bürgerstraße', .63, .92), ('Forstweg', .38, .09), ('Feldweg', .74, .10),
     ('Am Rathauspark', .32, .70), ('Erlenstraße', .92, .60),
 ]
-# Feuerwachen und Gerätehäuser dürfen keine Einsatzorte sein.
-STATIONS = [*BASE.values(), (.38, .16), (.90, .37), (.88, .23), (.27, .84), (.92, .84)]
+# Feuerwachen und Gerätehäuser dürfen keine Einsatzorte sein (auch die gedruckte Wache ohne Einheit).
+STATIONS = list(dict.fromkeys([*BASE.values(), *(tuple(w['pos']) for w in flotte.FREIE_WACHEN)]))
 OFFLINE_TIMEOUT = 30
 UNATTENDED_DELAY = 20  # Sekunden, bis die KI ein unbesetztes Fahrzeug vor Ort übernimmt
+# „Maßnahmen abschließen“ (GF): erst ab COMPLETE_MIN % Fortschritt, damit niemand einen Einsatz bei 0 % beendet.
+# Ab COMPLETE_ALL % ist der Einsatz damit abgearbeitet, auch wenn andere GF noch arbeiten.
+COMPLETE_MIN = 50
+COMPLETE_ALL = 80
+# So lange wartet ein freies Spielerfahrzeug an der Einsatzstelle auf „Zurück zur Wache“, dann fährt es selbst.
+RETURN_DELAY = 60
 SNAPSHOT_CLOSED = 20  # so viele abgeschlossene Einsätze sieht das Frontend
 KEEP_CLOSED = 50  # so viele abgeschlossene Einsätze bleiben im Speicher
 WEATHER = ['Sonnig', 'Bewölkt', 'Regen', 'Nebel', 'Windig']
@@ -58,33 +84,33 @@ WEATHER = ['Sonnig', 'Bewölkt', 'Regen', 'Nebel', 'Windig']
 DEPARTURE_TIME = 3  # Sekunden vom Alarm bis zur Abfahrt (nur Anfahrt, nicht Rückfahrt)
 WEATHER_SLOWDOWN = {'Sonnig': 1, 'Bewölkt': 1.05, 'Regen': 1.25, 'Nebel': 1.4, 'Windig': 1.1}
 MUD_SLOWDOWN = 1.5  # Feld- und Schotterwege bei Regen zusätzlich (matschig)
-KIND_SPEED = {'KdoW': 1.15}  # Kommandowagen ist wendiger als die Löschfahrzeuge
+# Tempo je Fahrzeugart (Grafik aus game/flotte.py): kleine Führungs- und Notarztfahrzeuge sind wendiger,
+# schwere Tank- und Wechselladerfahrzeuge etwas langsamer. Alle anderen 1.
+KIND_SPEED = {'kdow': 1.15, 'nef': 1.15, 'rtw': 1.1, 'elw1': 1.1, 'tlf': .9, 'wlf': .9, 'atv': .8}
+TOW_SLOWDOWN = 1.15  # Gespann (Zugfahrzeug mit Anhänger oder Abrollbehälter) fährt langsamer
 LEGACY_TRAVEL_TIME = 12  # Fahrten aus sehr alten Räumen ohne phase_until
 WORK_FACTOR = {'Sonnig': 1, 'Bewölkt': 1, 'Regen': .85, 'Nebel': .8, 'Windig': .9}
 # KI-Leitstelle (ohne menschliche Leitstelle). Die AI_*-Werte überschreibt westbummeln/settings.py per Env.
 # Abstand zwischen zwei Einsätzen: Zufall zwischen MIN und MAX Sekunden, geteilt durch (1 + freie GF-Fahrzeuge).
-AI_INCIDENT_MIN_GAP = 20
-AI_INCIDENT_MAX_GAP = 60
+AI_INCIDENT_MIN_GAP = 10
+AI_INCIDENT_MAX_GAP = 30
 # Gleichzeitig offene KI-Einsätze: besetzte Fahrzeuge × PER_PLAYER + EXTRA, höchstens AI_MAX_OPEN.
 AI_MAX_OPEN_PER_PLAYER = 1
-AI_MAX_OPEN_EXTRA = 1
+AI_MAX_OPEN_EXTRA = 2
 AI_MAX_OPEN = 8
-AI_MAX_WAITING = 2  # kein neuer Einsatz, solange so viele noch ganz ohne Fahrzeug warten
+AI_MAX_WAITING = 3  # kein neuer Einsatz, solange so viele noch ganz ohne Fahrzeug warten
 AI_SETTINGS = ('AI_INCIDENT_MIN_GAP', 'AI_INCIDENT_MAX_GAP', 'AI_MAX_OPEN_PER_PLAYER', 'AI_MAX_OPEN_EXTRA',
                'AI_MAX_OPEN', 'AI_MAX_WAITING')
 AI_REINFORCE_BELOW = 50  # weitere Fahrzeuge alarmiert die KI nur, solange der Einsatz unter 50 % ist
-# Stichworte der KI-Leitstelle: (Stichwort, Häufigkeit). Die Fahrzeugzahl ergibt sich aus der Stufe im Stichwort
-# (siehe needed_vehicles: F2 = 2, TH1 = 1, BMA = 1).
-AI_INCIDENT_TYPES = [
-    ('F1 · Kleinbrand', 3), ('F1 · Mülltonnenbrand', 2), ('F1 · PKW-Brand', 2),
-    ('F2 · Wohnungsbrand', 2), ('F2 · Kellerbrand', 1), ('F3 · Dachstuhlbrand', 1),
-    ('TH1 · Ölspur', 2), ('TH1 · Baum auf Straße', 2), ('TH1 · Türöffnung', 2),
-    ('TH1 · Wasser im Keller', 1), ('TH2 · Verkehrsunfall, eingeklemmte Person', 1),
-    ('BMA · Brandmeldeanlage', 3), ('ABC1 · Gasgeruch', 1),
-]
+AI_DISPATCH_STEP = 4  # Sekunden zwischen zwei Nachalarmierungen zum selben Einsatz (nacheinander)
+DLK_BONUS = 1.4  # Brandbekämpfung mit Drehleiter vor Ort geht so viel schneller
+# Stichworte der KI-Leitstelle: (Stichwort, Häufigkeit) aus dem Einsatzkatalog (game.einsaetze),
+# vor allem kleine Einsätze. Fahrzeugbedarf, Dauer und Kartendarstellung stehen ebenfalls dort.
+AI_INCIDENT_TYPES = einsaetze.ki_typen()
 VOICE_SIGNALS = ('offer', 'answer', 'candidate', 'bye', 'channel')
 DISPATCHER_ONLY = 'Nur die besetzte Leitstelle darf diese Aktion ausführen'
 UNCHANGED = object()  # Rückgabe einer Aktion, die den Raum nicht verändert hat (rev bleibt gleich)
+NACHFORDERUNG_KI_DELAY = 10  # so lange nach einer Nachforderung alarmiert die KI-Leitstelle nach
 
 
 def _radio_noop(room_code, entry):
@@ -95,16 +121,18 @@ def _radio_noop(room_code, entry):
 radio_hook = _radio_noop
 
 
+def _fresh_vehicle(entry):
+    return {**entry, 'owner': None, 'status': 2, 'incident': None, 'phase': 'wache', 'phase_at': 0,
+            'towing': None, 'towed_by': None, 'tank': float(massnahmen.tank_voll(entry))}
+
+
 def new_room(code, seed=None):
     """Neuer Raum. seed macht den Zufall der KI-Leitstelle reproduzierbar (Tests, Simulation)."""
     return {
         'code': code,
         'players': {},
-        'vehicles': {
-            v['id']: {**v, 'owner': None, 'status': 2, 'incident': None, 'phase': 'wache', 'phase_at': 0,
-                      'vorbelastet': False}
-            for v in FLEET
-        },
+        'vehicles': {v['id']: _fresh_vehicle(v) for v in FLEET},
+        'fleet_rev': 1,  # zählt hoch, wenn sich Rufname oder Sitze eines Fahrzeugs ändern
         'incidents': [],
         'radio': [],
         'rev': 0,
@@ -126,6 +154,69 @@ def new_room(code, seed=None):
     }
 
 
+def sync_fleet(r):
+    """Fahrzeuge eines gespeicherten Raums auf die aktuelle Flotte (FLEET) umstellen.
+
+    Alte IDs (ALT_IDS) werden umbenannt und behalten Besatzung, Status und laufende Fahrt; fehlende
+    Fahrzeuge kommen frisch auf ihre Wache; unbekannte fallen weg, auch aus Einsätzen und von Spielern.
+    Liefert (umbenannt, entfernt, neu) als Listen von IDs."""
+    vehicles = r.get('vehicles') or {}
+    renamed = {}
+    for old, new in ALT_IDS.items():
+        if old in vehicles and new not in vehicles:
+            vehicles[new] = {**vehicles.pop(old), 'id': new}
+            renamed[old] = new
+    known = {f['id']: f for f in FLEET}
+    removed = [vid for vid in vehicles if vid not in known]
+    added = [vid for vid in known if vid not in vehicles]
+    changed = bool(renamed or removed or added)
+    for vid, entry in known.items():
+        v = vehicles.get(vid)
+        if v is None:
+            vehicles[vid] = _fresh_vehicle(entry)
+            continue
+        # Rufname und Sitze aus den Raumeinstellungen bleiben, außer das Fahrzeug wurde umbenannt.
+        keep = () if vid in renamed.values() else ('call', 'seats')
+        fresh = {k: entry[k] for k in STATIC_KEYS if k not in keep or k not in v}
+        if any(plain(v.get(k)) != plain(value) for k, value in fresh.items()):
+            v.update(fresh)
+            changed = True
+        v.setdefault('towing', None)
+        v.setdefault('towed_by', None)
+    r['vehicles'] = {vid: vehicles[vid] for vid in known}
+    ok = r['vehicles']
+
+    def ref(vid):
+        vid = renamed.get(vid, vid)
+        return vid if vid in ok else None
+
+    for p in r.get('players', {}).values():
+        if p.get('vehicle'):
+            p['vehicle'] = ref(p['vehicle'])
+            if not p['vehicle'] and p.get('role') == 'gf':
+                p['role'] = 'none'
+    owners = {p['vehicle']: pid for pid, p in r.get('players', {}).items() if p.get('vehicle')}
+    for vid, v in ok.items():
+        if v.get('owner') and owners.get(vid) != v['owner']:
+            v['owner'] = None
+        if v.get('towing') not in ok or ok[v['towing']].get('towed_by') != vid:
+            v['towing'] = None
+        if v.get('towed_by') not in ok or ok[v['towed_by']].get('towing') != vid:
+            v['towed_by'] = None
+    for inc in r.get('incidents', []):
+        inc['assigned'] = list(dict.fromkeys(filter(None, map(ref, inc.get('assigned', [])))))
+        for section in inc.get('sections', {}).values():
+            section['vehicles'] = list(dict.fromkeys(filter(None, map(ref, section.get('vehicles', [])))))
+    if changed:
+        r['fleet_rev'] = r.get('fleet_rev', 0) + 1
+    return list(renamed), removed, added
+
+
+def plain(value):
+    """Tupel als Listen, wie nach dem Speichern als JSON (zum Vergleichen)."""
+    return list(value) if isinstance(value, tuple) else value
+
+
 def emit(r, author, message, kind='auto', call=None):
     entry = {'time': time.strftime('%H:%M:%S'), 'author': author, 'message': message[:400], 'kind': kind}
     if call:
@@ -140,12 +231,18 @@ def default_sections():
     return {'Hauptabschnitt': {'leader': 'KI-Einsatzleitung', 'vehicles': []}}
 
 
-def new_incident(title, address, pos, creator, now):
-    return {
-        'id': secrets.token_hex(4), 'title': title, 'address': address, 'pos': pos, 'creator': creator,
+def new_incident(title, address, pos, creator, now, seed=None):
+    title = aao.migriere_titel(einsaetze.migriere_titel(title))
+    inc = {
+        'id': secrets.token_hex(4), 'title': title, 'stichwort': aao.stichwort_aus_titel(title), 'address': address,
+        'pos': pos, 'creator': creator,
         'created': time.strftime('%H:%M:%S'), 'closed': False, 'assigned': [], 'working': False,
-        'progress': 0, 'updated': now, 'sections': default_sections(),
+        'progress': 0, 'updated': now, 'sections': default_sections(), 'done': [],
+        'kind': einsaetze.einordnen(title),
     }
+    # Stichworte aus dem Katalog (bisher B 1) bekommen Maßnahmen und Lage, alle anderen den Fortschrittsbalken.
+    massnahmen.init_einsatz(inc, now, seed)
+    return inc
 
 
 def clean_offline(r, now):
@@ -190,42 +287,145 @@ def ai_mode(r):
     return is_solo(r)
 
 
+# Sekunden, bis die KI-Leitstelle einen Sprechwunsch (Status 5) beantwortet
+AI_SPEAK_DELAY = 3
+
+
 def ai_dispatcher(r):
     """Die KI-Leitstelle läuft, solange kein Spieler die Leitstelle besetzt – auch im Mehrspielerbetrieb."""
     return bool(r['players']) and not r['dispatcher']
 
 
 def _free(v):
-    """Frei auf der Wache (Status 2, auch 1 oder 5 auf der Wache)."""
-    return v['phase'] == 'wache' and v['status'] != 6 and not v['incident']
+    """Fahrzeug steht einsatzbereit auf der Wache (Status 1 oder 2, kein Einsatz)."""
+    return v['phase'] == 'wache' and v['status'] in (1, 2) and not v['incident']
 
 
-def alarmable(v):
+def alarmable(r, v):
     """Darf alarmiert werden: frei auf der Wache, Status 1 auf der Rückfahrt oder frei an der Einsatzstelle.
 
-    Frei an der Einsatzstelle heißt: Maßnahmen abgeschlossen bzw. Einsatz beendet, das Fahrzeug wartet
-    noch dort (released_at gesetzt) – oder, in älteren Räumen, der GF hat dort Status 1 gedrückt.
-    So ein Fahrzeug ist vorbelastet (siehe alarm). Nie während der Anfahrt, bei der Arbeit oder in Status 6."""
+    Lars: „Fahrzeuge können auch im Status 1 alarmiert werden. Sind dann halt vorbelastet und ggf. weniger
+    Wasser.“ Frei an der Einsatzstelle heißt: Maßnahmen abgeschlossen oder Einsatz beendet (released).
+    Unterwegs nur Kraftfahrzeuge; ein angehängter Anhänger kommt als Gespann mit seinem Zugfahrzeug.
+    Nie während der Anfahrt, bei der Arbeit, in Status 3, 4 (ohne Freigabe) oder 6."""
     if _free(v):
         return True
+    if not is_kfz(v) or v['status'] == 6:
+        return False
     if v['phase'] == 'rueckfahrt':
         return v['status'] == 1
-    return v['phase'] == 'vorort' and (v['status'] == 1 or v.get('released_at') is not None)
+    return v['phase'] == 'vorort' and released(r, v)
 
 
 def alarm_eta(r, v, pos, now):
-    """Voraussichtliche Fahrzeit in Sekunden von der aktuellen Position des Fahrzeugs nach pos.
+    """Voraussichtliche Fahrzeit in Sekunden ab der aktuellen Position (auf der Wache = eta, mit Ausrückzeit).
 
-    Wie alarm(): auf der Wache mit Ausrückzeit (= eta), unterwegs ohne."""
+    Unterwegs ohne Ausrückzeit: Das Fahrzeug dreht einfach um, ein Gespann fährt als Gespann."""
     if v['phase'] == 'wache':
         return eta(r, v, pos)
     return plan_trip(r, v, vehicle_position(v, now), pos)[1][-1]
 
 
+def alarm_note(v):
+    """Zusatz zur Alarmmeldung für ein Fahrzeug, das nicht von der Wache kommt (vor alarm() aufrufen)."""
+    if v['phase'] == 'wache':
+        return ''
+    if v['phase'] == 'rueckfahrt':
+        return ' Aus Status 1 alarmiert, vorbelastet.'
+    return ' Frei an der Einsatzstelle alarmiert, vorbelastet.'
+
+
+def _manual(v):
+    """Sitzt ein Spieler auf dem Fahrzeug, gibt er den FMS-Status selbst (keine Automatik)."""
+    return bool(v['owner'])
+
+
+def is_kfz(v):
+    """Kraftfahrzeug (fährt selbst, ein GF kann es übernehmen) – kein Anhänger oder Abrollbehälter."""
+    return v.get('kategorie', flotte.KFZ) == flotte.KFZ
+
+
+def _faehigkeiten(v):
+    return flotte.TYPEN.get(v.get('kind'), {}).get('faehigkeiten', [])
+
+
+def _kfz_count(r, ids):
+    return sum(1 for vid in ids if vid in r['vehicles'] and is_kfz(r['vehicles'][vid]))
+
+
+# ------------------------------------------------------------------ Gespanne
+
+def zug_candidates(r, v):
+    """Fahrzeuge im Raum, die Anhänger/Abrollbehälter v ziehen dürfen (Vorzugsreihenfolge aus game/flotte.py)."""
+    if is_kfz(v) or v['id'] not in flotte.FAHRZEUG:
+        return []
+    return [r['vehicles'][z['id']] for z in flotte.zugfahrzeuge_fuer(v['id']) if z['id'] in r['vehicles']]
+
+
+def free_zug(r, v):
+    """Freies Zugfahrzeug für v: zuerst eines mit Spieler-GF, sonst das erste freie; None, wenn keins frei ist."""
+    free = [z for z in zug_candidates(r, v) if _free(z) and not z.get('towing')]
+    return next((z for z in free if z['owner']), None) or next(iter(free), None)
+
+
+def _zug_types(v):
+    return ' oder '.join(flotte.TYPEN.get(v.get('kind'), {}).get('zug', [])) or 'Zugfahrzeug'
+
+
+def _follow(towed, zug):
+    """Der Anhänger fährt dieselbe Fahrt wie sein Zugfahrzeug (eine Route, gleiche Ankunft)."""
+    for key in ('phase', 'phase_at', 'phase_until', 'phase_from', 'phase_to', 'phase_route', 'phase_times'):
+        if key in zug:
+            towed[key] = zug[key]
+        else:
+            towed.pop(key, None)
+
+
+def _coupled(r, v):
+    """Anhänger, der gerade an seinem Zugfahrzeug hängt (fährt mit dem Zugfahrzeug, nicht allein)."""
+    zug = r['vehicles'].get(v.get('towed_by') or '')
+    return bool(zug and zug.get('towing') == v['id'])
+
+
+def _decouple(r, zug, now):
+    """Gespann auf der Wache lösen. Ein Anhänger, der noch unterwegs ist, steht danach auf seiner Wache."""
+    towed = r['vehicles'].get(zug.get('towing') or '')
+    zug['towing'] = None
+    if towed and towed.get('towed_by') == zug['id']:
+        towed['towed_by'] = None
+        if towed['phase'] != 'wache':
+            _stop(towed, 'wache', towed['base'], now)
+        towed.update(status=2, incident=None)
+
+
+def rolle(v):
+    """fw, dlk, elw, rtw, nef – oder kdow (wird von der KI nicht alarmiert). Siehe flotte._rolle."""
+    typ = flotte.TYPEN.get(v.get('kind'))
+    return typ['rolle'] if typ else ROLLE.get(str(v.get('kind', '')).split(' ')[0], 'kdow')
+
+
 def needed_vehicles(inc):
-    """Fahrzeugbedarf laut Stichwort: die Stufe (F2 = 2, B3 = 3, TH1 = 1); ohne Stufe (BMA …) 1."""
-    match = re.match(r'\s*[^\W\d_]+\s*(\d)', inc['title'])
-    return max(1, int(match.group(1))) if match else 1
+    """Fahrzeugbedarf insgesamt: nach einem AAO-Alarm die Pflichtfahrzeuge laut AAO (aao_soll), sonst laut
+    Einsatzart (game.einsaetze), z. B. Gebäudebrand 4 + DLK + RTW = 6."""
+    if inc.get('aao_soll'):
+        return inc['aao_soll']
+    return einsaetze.gesamtbedarf(inc)
+
+
+def _assigned_roles(r, inc):
+    """Wie viele Fahrzeuge je Rolle zu einem Einsatz alarmiert sind."""
+    count = {}
+    for vid in inc['assigned']:
+        if vid in r['vehicles']:
+            role = rolle(r['vehicles'][vid])
+            count[role] = count.get(role, 0) + 1
+    return count
+
+
+def missing_roles(r, inc):
+    """Rollen, die laut Bedarf noch fehlen, in Alarmierungsreihenfolge (erst Löschfahrzeuge, dann DLK, RD)."""
+    need, have = einsaetze.bedarf(inc), _assigned_roles(r, inc)
+    return [role for role in einsaetze.ROLLEN for _ in range(max(0, need.get(role, 0) - have.get(role, 0)))]
 
 
 def ai_crew_block(r, inc):
@@ -235,40 +435,95 @@ def ai_crew_block(r, inc):
     Fahrzeuge braucht als schon alarmiert sind und kein Spielerfahrzeug mehr frei ist."""
     if ai_mode(r):
         return ''
+    if massnahmen.offene_nachforderungen(inc, r['vehicles']):
+        return ''  # Nachforderungen dürfen mit KI-Besatzung fahren
     need = needed_vehicles(inc)
-    active = sum(1 for vid in inc['assigned'] if vid in r['vehicles']
+    active = sum(1 for vid in inc['assigned'] if vid in r['vehicles'] and is_kfz(r['vehicles'][vid])
                  and r['vehicles'][vid]['incident'] == inc['id']
-                 and r['vehicles'][vid]['phase'] in ('anfahrt', 'vorort'))
+                 and r['vehicles'][vid]['phase'] in ('anfahrt', 'vorort')
+                 and not released(r, r['vehicles'][vid]))
     if active >= need:
         return f'Bedarf gedeckt ({need} Fahrzeug{"e" if need > 1 else ""} laut Stichwort)'
-    if any(v['owner'] and alarmable(v) for v in r['vehicles'].values()):
+    if any(v['owner'] and alarmable(r, v) for v in r['vehicles'].values()):
         return 'erst freie Spielerfahrzeuge alarmieren'
     return ''
 
 
-def alarm(r, inc, v, now):
-    """Fahrzeug zum Einsatz schicken (gemeinsam für Leitstelle und KI).
+def leader(r, inc):
+    """ELW, der die Gesamteinsatzleitung dieses Einsatzes hat (oder None)."""
+    v = r['vehicles'].get(inc.get('leitung') or '')
+    return v if v and v['incident'] == inc['id'] else None
 
-    Die Anfahrt beginnt dort, wo das Fahrzeug gerade ist. Kommt es nicht von der Wache (Status 1),
-    verlässt es seinen alten Einsatz und gilt bis zur nächsten Ankunft auf der Wache als vorbelastet;
-    sein übriger Zustand (z. B. ein Wassertank) bleibt, wie er ist. Liefert den Funkspruch zum Alarm."""
-    from_station = v['phase'] == 'wache'
-    text = f'Alarm {v["call"]}: {inc["title"]}, {inc["address"]}.'
-    if not from_station:
-        text += (' Aus Status 1 alarmiert, vorbelastet.' if v['status'] == 1
-                 else ' Frei an der Einsatzstelle alarmiert, vorbelastet.')
-    start = list(v['base']) if from_station else vehicle_position(v, now)
-    if not from_station:
-        _leave_incident(r, v, inc)
+
+def _take_command(r, inc, v):
+    """ELW übernimmt sofort die Gesamteinsatzleitung und die Kommunikation mit der Leitstelle."""
+    inc['leitung'] = v['id']
+    sections = inc.setdefault('sections', default_sections())
+    sections['Hauptabschnitt']['leader'] = v['call']
+    emit(r, v['call'], f'Übernimmt die Gesamteinsatzleitung: {inc["title"]}, {inc["address"]}. '
+                       f'Kommunikation mit der Leitstelle über {v["call"]}.')
+
+
+def _assign(inc, v):
     if v['id'] not in inc['assigned']:
         inc['assigned'].append(v['id'])
     sections = inc.setdefault('sections', default_sections())
     if not any(v['id'] in section['vehicles'] for section in sections.values()):
         sections['Hauptabschnitt']['vehicles'].append(v['id'])
-    # Ausrückzeit nur auf der Wache; ein Fahrzeug, das schon fährt, dreht einfach um.
-    _start_trip(v, 'anfahrt', *plan_trip(r, v, start, inc['pos'], DEPARTURE_TIME if from_station else 0), now)
-    v.update(status=3, incident=inc['id'], vorbelastet=not from_station)
-    return text
+
+
+def alarm(r, inc, v, now, zug=None):
+    """Fahrzeug zum Einsatz schicken (gemeinsam für Leitstelle und KI).
+
+    Anhänger und Abrollbehälter brauchen ein freies Zugfahrzeug zug (siehe free_zug): Es wird
+    mitalarmiert, holt den Anhänger an dessen Standort ab, und beide fahren als ein Gespann.
+    Ein ELW übernimmt sofort die Einsatzleitung (höchstens einer je Einsatz).
+    Ein Spielerfahrzeug bleibt alarmiert auf der Wache, bis der GF Status 3 gibt (_status).
+    Ein Fahrzeug unterwegs (siehe alarmable) fährt sofort ab seiner Position los, siehe _alarm_unterwegs."""
+    if is_kfz(v) and v['phase'] != 'wache':
+        return _alarm_unterwegs(r, inc, v, now)
+    if is_kfz(v):
+        zug, towed = v, None
+    else:
+        if zug is None:
+            raise ValueError(f'{v["call"]} braucht ein freies Zugfahrzeug ({_zug_types(v)})')
+        towed = v
+    if rolle(zug) == 'elw' and (other := leader(r, inc)) and other is not zug:
+        raise ValueError(f'Einsatz hat bereits eine Einsatzleitung ({other["call"]})')
+    _assign(inc, zug)
+    zug['incident'] = inc['id']
+    if massnahmen.ist_katalog(inc):
+        inc['mn']['zeiten'].setdefault('alarm', now)
+    if towed:
+        _assign(inc, towed)
+        zug['towing'] = towed['id']
+        towed.update(incident=inc['id'], towed_by=zug['id'])
+    if rolle(zug) == 'elw':
+        _take_command(r, inc, zug)
+    if _manual(zug):
+        zug['alarmed_at'] = now
+        return
+    _depart(r, zug, inc, now)
+
+
+def _alarm_unterwegs(r, inc, v, now):
+    """Alarm für ein Fahrzeug in Status 1 auf der Rückfahrt oder frei an der Einsatzstelle.
+
+    Es verlässt seinen alten Einsatz, behält seinen Zustand (Tank, angehängter Anhänger) und gilt bis zur
+    Ankunft auf der Wache als vorbelastet. Keine Ausrückzeit und auch bei Spielerfahrzeugen kein Warten auf
+    Status 3: Die Besatzung sitzt schon im Fahrzeug und dreht einfach um."""
+    if rolle(v) == 'elw' and (other := leader(r, inc)) and other is not v:
+        raise ValueError(f'Einsatz hat bereits eine Einsatzleitung ({other["call"]})')
+    towed = r['vehicles'].get(v.get('towing') or '')
+    for x in filter(None, (v, towed)):
+        _leave_incident(r, x, inc)
+        _assign(inc, x)
+        x.update(incident=inc['id'], vorbelastet=True)
+    if massnahmen.ist_katalog(inc):
+        inc['mn']['zeiten'].setdefault('alarm', now)
+    if rolle(v) == 'elw':
+        _take_command(r, inc, v)
+    _depart(r, v, inc, now)
 
 
 def _leave_incident(r, v, new):
@@ -286,35 +541,91 @@ def _leave_incident(r, v, new):
             section['vehicles'].remove(v['id'])
 
 
+def _depart(r, v, inc, now):
+    """Ausrücken zur Einsatzstelle mit Status 3 über den schnellsten Weg; ein angekoppelter Anhänger fährt mit.
+
+    Steht der Anhänger an einem anderen Standort, holt das Zugfahrzeug ihn dort ab (ab da als Gespann).
+    Unterwegs (Alarm aus Status 1) geht es ab der aktuellen Position los, ohne Ausrückzeit."""
+    towed = r['vehicles'].get(v.get('towing') or '')
+    on_station = v['phase'] == 'wache'
+    start = list(v['base']) if on_station else vehicle_position(v, now)
+    if towed and towed['phase'] != 'wache':
+        legs = [(start, inc['pos'], True)]  # Gespann ist schon unterwegs
+    elif towed:
+        legs = [(start, towed['base'], False), (towed['base'], inc['pos'], True)]
+    else:
+        legs = [(start, inc['pos'], False)]
+    _start_trip(v, 'anfahrt', *plan_legs(r, v, legs, departure_time(v) if on_station else 0), now)
+    v['status'] = 3
+    v.pop('alarmed_at', None)
+    if towed:
+        _follow(towed, v)
+        towed['status'] = 3
+
+
+def departure_time(v):
+    """Ausrückzeit: Bei Spielerfahrzeugen rückt der GF selbst aus (Status 3), dann geht es sofort los."""
+    return 0 if _manual(v) else DEPARTURE_TIME
+
+
 def drive_slowdown(r):
     """Wetterfaktor auf alle Fahrzeiten (1 = sonnig)."""
     return WEATHER_SLOWDOWN.get(r['weather'], 1)
 
 
-def drive_speeds(r, v=None):
-    """Meter pro Sekunde je Straßenklasse für dieses Fahrzeug beim aktuellen Wetter."""
-    factor = KIND_SPEED.get(v['kind'], 1) / drive_slowdown(r) if v else 1 / drive_slowdown(r)
+def kind_speed(v):
+    """Tempofaktor der Fahrzeugart (1 = Löschfahrzeug)."""
+    return KIND_SPEED.get(flotte.TYPEN.get(v.get('kind'), {}).get('grafik'), 1)
+
+
+def drive_speeds(r, v=None, towing=False):
+    """Meter pro Sekunde je Straßenklasse für dieses Fahrzeug beim aktuellen Wetter (towing: als Gespann)."""
+    factor = (kind_speed(v) if v else 1) / drive_slowdown(r) / (TOW_SLOWDOWN if towing else 1)
     speeds = {road: speed * factor for road, speed in strassen.SPEED.items()}
     if r['weather'] == 'Regen':
         speeds['weg'] /= MUD_SLOWDOWN
     return speeds
 
 
+def plan_legs(r, v, legs, departure=0):
+    """Schnellster Weg über mehrere Etappen [(start, ziel, als_gespann), …]: (Punkte, Sekunden ab Alarm je Punkt).
+
+    So holt ein Zugfahrzeug einen Anhänger an dessen Standort ab und fährt ab dort langsamer weiter."""
+    legs = [leg for leg in legs if tuple(leg[0]) != tuple(leg[1])] or legs[:1]
+    route, times = [], []
+    for start, target, towing in legs:
+        points, seconds = strassen.plan(start, target, drive_speeds(r, v, towing))
+        offset = times[-1] if times else departure
+        if route:
+            points, seconds = points[1:], seconds[1:]
+        route += points
+        times += [round(offset + t, 2) for t in seconds]
+    return route, times
+
+
 def plan_trip(r, v, start, target, departure=0):
-    """Schnellster Weg von start nach target: (Punkte, Sekunden ab Alarm je Punkt)."""
-    route, times = strassen.plan(start, target, drive_speeds(r, v))
-    return route, [round(departure + t, 2) for t in times]
+    """Schnellster Weg von start nach target: (Punkte, Sekunden ab Alarm je Punkt); mit Anhänger als Gespann."""
+    return plan_legs(r, v, [(start, target, bool(v and v.get('towing')))], departure)
 
 
 def eta(r, v, target):
-    """Voraussichtliche Fahrzeit in Sekunden von der Wache zu target (inklusive Ausrückzeit)."""
-    return plan_trip(r, v, v['base'], target, DEPARTURE_TIME)[1][-1]
+    """Voraussichtliche Fahrzeit in Sekunden von der Wache zu target (inklusive Ausrückzeit).
+
+    Für Anhänger und Abrollbehälter die Fahrt des Zugfahrzeugs, das sie abholen würde; None ohne freies."""
+    if is_kfz(v):
+        return plan_trip(r, v, v['base'], target, departure_time(v))[1][-1]
+    zug = free_zug(r, v)
+    if not zug:
+        return None
+    legs = [(zug['base'], v['base'], False), (v['base'], target, True)]
+    return plan_legs(r, zug, legs, departure_time(zug))[1][-1]
 
 
 def _start_trip(v, phase, route, times, now):
     """Fahrt entlang route beginnen. times[i]: Sekunden ab now, zu denen route[i] erreicht wird.
 
     Weg, Tempo je Abschnitt und Ankunftszeit stehen ab jetzt fest; ein Wetterwechsel ändert sie nicht."""
+    v.pop('released_at', None)
     v.update(phase=phase, phase_at=now, phase_until=now + times[-1], phase_from=list(route[0]),
              phase_to=list(route[-1]), phase_route=route, phase_times=times)
 
@@ -356,11 +667,129 @@ def _distance(a, b):
     return ((a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2) ** .5
 
 
+def _aktiv(r, inc):
+    """Fahrzeuge, die gerade für den Einsatz alarmiert, unterwegs oder vor Ort sind."""
+    return [vid for vid in inc['assigned'] if vid in r['vehicles'] and r['vehicles'][vid]['incident'] == inc['id']
+            and not released(r, r['vehicles'][vid])]
+
+
+def rd_bedarf(stichwort, kind):
+    """Rettungsdienst für einen Einsatz: das Größere aus AAO (Menschenleben in Gefahr, MANV) und Einsatzart."""
+    need = einsaetze.KATALOG.get(kind, einsaetze.KATALOG['sonstig'])[4]
+    rd = aao.rd_bedarf(stichwort)
+    return {typ: n for typ in ('RTW', 'NEF') if (n := max(rd.get(typ, 0), need.get(typ.lower(), 0)))}
+
+
+def aao_vorschlag(r, inc, stichwort, address, title='', alle_bisherigen=False):
+    """AAO-Vorschlag für einen neuen (inc=None) oder laufenden Einsatz; None ohne AAO-Stichwort.
+
+    Bei einem laufenden Einsatz zählen die Fahrzeuge am Einsatz mit; vorgeschlagen wird nur die Differenz.
+    alle_bisherigen: auch schon heimgeschickte Fahrzeuge zählen (die KI alarmiert nicht ständig nach).
+    Rettungsdienst (RTW/NEF) steht mit im Vorschlag. Höchstens ein ELW je Einsatz (Einsatzleitung): weitere
+    ELW aus der AAO sind nur „bei Bedarf“ markiert."""
+    if stichwort not in aao.STICHWORTE:
+        return None
+    if inc:
+        bereits = inc['assigned'] if alle_bisherigen else _aktiv(r, inc)
+        kind = einordnen_mit_stichwort(stichwort, inc['title'])
+    else:
+        bereits = ()
+        kind = einordnen_mit_stichwort(stichwort, title)
+    v = aao.vorschlag(stichwort, r['vehicles'].values(), ort=address, pos=inc['pos'] if inc else None,
+                      frei=_free, bereits=bereits,
+                      bevorzugt=lambda x: bool(x['owner']), rd=rd_bedarf(stichwort, kind))
+    _nur_ein_elw(r, inc, v)
+    return v
+
+
+def einordnen_mit_stichwort(stichwort, title):
+    """Einsatzart (game.einsaetze) für einen Titel mit AAO-Stichwort, z. B. 'B 2 Y · Kellerbrand'."""
+    title = str(title or '')
+    if stichwort and aao.stichwort_aus_titel(title) != stichwort:
+        title = aao.titel(stichwort, title.split('·', 1)[-1].strip() if title else '')
+    return einsaetze.einordnen(title)
+
+
+def _nur_ein_elw(r, inc, v):
+    """Ein Einsatz hat höchstens einen ELW (er übernimmt die Einsatzleitung). Bevorzugt ELW 2, sonst der erste."""
+    elws = [x for x in v['fahrzeuge'] if x['status'] != 'alarmiert' and x['id'] in r['vehicles']
+            and rolle(r['vehicles'][x['id']]) == 'elw']
+    if not elws:
+        return
+    keep = None
+    if inc and (chef := leader(r, inc)):
+        grund = f'Einsatzleitung hat schon {chef["call"]}'
+    else:
+        pflicht = [x for x in elws if not x['optional']]
+        keep = next((x for x in pflicht if x['typ'] == 'ELW 2'), pflicht[0] if pflicht else None)
+        grund = f'Einsatzleitung übernimmt {keep["call"]}' if keep else ''
+    for x in elws:
+        if x is not keep and not x['optional']:
+            x['optional'] = True
+            x['bedingung'] = 'nur ein ELW je Einsatz (Einsatzleitung)'
+            x['hinweis'] = ' – '.join(filter(None, [x['hinweis'], f'nur ein ELW je Einsatz, {grund}']))
+
+
+def alarm_batch(r, inc, ids, now, author):
+    """Mehrere Fahrzeuge auf einmal alarmieren (AAO). Eine Funkmeldung, gruppiert nach Einheit.
+
+    Anhänger und Abrollbehälter zuerst, jeweils mit dem Zugfahrzeug aus derselben Auswahl, wenn eines passt
+    (sonst ein freies passendes, siehe free_zug). Nicht freie Fahrzeuge werden übersprungen, ebenso ein
+    zweiter ELW (nur eine Einsatzleitung je Einsatz). Rückgabe: alle neu alarmierten Fahrzeuge."""
+    before = set(inc['assigned'])
+    wanted = [r['vehicles'][vid] for vid in dict.fromkeys(str(i) for i in ids) if vid in r['vehicles']]
+    planned = [v['id'] for v in wanted if is_kfz(v)]
+    for v in sorted(wanted, key=is_kfz):
+        if not _free(v):
+            continue
+        zug = None
+        if not is_kfz(v):
+            passend = [z for z in zug_candidates(r, v) if _free(z) and not z.get('towing')]
+            zug = next((z for vid in planned for z in passend if z['id'] == vid), None) or free_zug(r, v)
+            if not zug:
+                emit(r, author, f'{v["call"]}: kein freies Zugfahrzeug ({_zug_types(v)}).')
+                continue
+        try:
+            alarm(r, inc, v, now, zug)
+        except ValueError as error:  # z. B. zweiter ELW
+            emit(r, author, f'{v["call"]} nicht alarmiert: {error}.')
+    done = [r['vehicles'][vid] for vid in inc['assigned'] if vid not in before and vid in r['vehicles']]
+    if done:
+        groups = {}
+        for v in done:
+            groups.setdefault(aao.kurz(aao.einheit_von(v)), []).append(aao.typ_von(v))
+        units = '; '.join(f'{unit}: {", ".join(kinds)}' for unit, kinds in groups.items())
+        emit(r, author, f'Alarm {inc["title"]}, {inc["address"]} – {units}.')
+    return done
+
+
+def _emit_meldungen(r, inc, v, author):
+    """Kräfte ohne Fahrzeug im Spiel (Polizei, Bahnbetreiber, Presse …) gibt es nur als Funkmeldung."""
+    if v and v['meldungen']:
+        emit(r, author, f'{inc["title"]}: über die Leitstelle verständigt – {", ".join(v["meldungen"])}.')
+
+
 def ai_dispatch(r, inc, v, now):
-    if not alarmable(v):
+    if not alarmable(r, v):
         return False
-    emit(r, 'KI-Leitstelle', alarm(r, inc, v, now))
+    zug = None
+    if not is_kfz(v):
+        zug = free_zug(r, v)
+        if not zug:
+            return False
+    name, note = alarm_name(v, zug), alarm_note(v)
+    alarm(r, inc, v, now, zug)
+    emit(r, 'KI-Leitstelle', f'Alarm {name}: {inc["title"]}, {inc["address"]}.{note}')
     return True
+
+
+def alarm_name(v, zug=None, r=None):
+    """Rufname für die Alarmmeldung; bei einem Gespann das Zugfahrzeug vorneweg.
+
+    Mit r auch für ein Gespann, das schon unterwegs ist (v zieht noch seinen Anhänger)."""
+    if not zug and r and (towed := r['vehicles'].get(v.get('towing') or '')) and v['phase'] != 'wache':
+        return f'{v["call"]} mit {towed["call"]}'
+    return f'{zug["call"]} mit {v["call"]}' if zug else v['call']
 
 
 def _crews(r):
@@ -369,21 +798,50 @@ def _crews(r):
     return [v for v in vehicles if v['status'] != 6]
 
 
-def _ai_vehicle(r, inc, now):
-    """Fahrzeug für die KI-Leitstelle: das alarmierbare Spielerfahrzeug mit der kürzesten Fahrzeit.
+def _ai_vehicle(r, inc, now, role='fw'):
+    """Fahrzeug für die KI-Leitstelle: das alarmierbare Fahrzeug der Rolle mit der kürzesten Fahrzeit.
 
-    Bei gleicher Fahrzeit (auf volle Sekunden) gewinnt ein Fahrzeug auf der Wache (voll, ausgeruht)
-    vor einem in Status 1. Sitzt kein Spieler auf einem Fahrzeug, ein unbesetztes (ohne KdoW), wenn
-    das erlaubt ist – auch dort zuerst eines von der Wache."""
-    crews = _crews(r)
-    if crews:
-        return min((v for v in crews if alarmable(v)),
-                   key=lambda v: (round(alarm_eta(r, v, inc['pos'], now)), not _free(v)), default=None)
-    if not ai_mode(r):
-        return None
-    return min((v for v in r['vehicles'].values()
-                if not v['owner'] and alarmable(v) and v['kind'] != 'KdoW'),
-               key=lambda v: not _free(v), default=None)
+    Alarmierbar sind auch Fahrzeuge in Status 1 (siehe alarmable). Bei gleicher Fahrzeit (volle Sekunden)
+    gewinnt eines von der Wache (voller Tank, ausgeruht). Zuerst Spielerfahrzeuge. Unbesetzte Fahrzeuge
+    (KI-Besatzung) allein im Raum immer; im Mehrspielerbetrieb nur Drehleiter und Rettungsdienst,
+    Löschfahrzeuge bleiben den Spielern vorbehalten."""
+    def fastest(vehicles):
+        return min(vehicles, key=lambda v: (round(alarm_eta(r, v, inc['pos'], now)), not _free(v)), default=None)
+
+    crew = fastest([v for v in _crews(r) if is_kfz(v) and alarmable(r, v) and rolle(v) == role])
+    if crew or not (ai_mode(r) or role != 'fw'):
+        return crew
+    return fastest([v for v in r['vehicles'].values()
+                    if not v['owner'] and is_kfz(v) and alarmable(r, v) and rolle(v) == role])
+
+
+def _ai_next_vehicle(r, inc, now):
+    """Nächstes fehlendes Fahrzeug für einen Einsatz.
+
+    Das erste Fahrzeug kommt immer aus der Hauptrolle (Löschfahrzeug, bei reinen RD-Einsätzen RTW);
+    danach die erste fehlende Rolle, für die gerade ein Fahrzeug frei ist."""
+    roles = list(dict.fromkeys(missing_roles(r, inc)))
+    if not inc['assigned']:
+        roles = roles[:1]
+    for role in roles:
+        v = _ai_vehicle(r, inc, now, role)
+        if v:
+            return v
+    return None
+
+
+def _ai_alarm_aao(r, inc, now):
+    """KI alarmiert die noch fehlenden Pflichtfahrzeuge laut AAO (ein Alarm, eine Funkmeldung)."""
+    v = aao_vorschlag(r, inc, inc['stichwort'], inc['address'], alle_bisherigen=True)
+    ids = [x['id'] for x in v['fahrzeuge'] if x['status'] != 'alarmiert' and not x['optional']]
+    if not ids:
+        return False
+    first = not inc['assigned']
+    if not alarm_batch(r, inc, ids, now, 'KI-Leitstelle'):
+        return False
+    if first:
+        _emit_meldungen(r, inc, v, 'KI-Leitstelle')
+    return True
 
 
 def ai_open_limit(r):
@@ -414,8 +872,10 @@ def _ai_new_incident(r, now):
     if not locations:
         return False
     name, x, y = rng.choice(locations)
-    title, _ = rng.choices(AI_INCIDENT_TYPES, weights=[t[1] for t in AI_INCIDENT_TYPES])[0]
-    r['incidents'].append(new_incident(title, name, [x, y], 'KI-Leitstelle', now))
+    # Ortsbedingung der AAO: VEG nur an Feld/Wald, Schiene nur an einer Bahnstrecke (gibt es nicht).
+    types = [t for t in AI_INCIDENT_TYPES if aao.passt_zum_ort(aao.stichwort_aus_titel(t[0]), name)]
+    title, _ = rng.choices(types, weights=[t[1] for t in types])[0]
+    r['incidents'].append(new_incident(title, name, [x, y], 'KI-Leitstelle', now, seed=f'{r["ai_seed"]}:{r["ai_seq"]}'))
     r['ai_last'] = now
     r['ai_seq'] += 1
     r['ai_gap'] = rng.uniform(AI_INCIDENT_MIN_GAP, AI_INCIDENT_MAX_GAP)
@@ -433,18 +893,49 @@ def run_ai(r, now):
     if (now - r['ai_last'] >= ai_incident_gap(r) and len(open_incidents) < ai_open_limit(r)
             and waiting < AI_MAX_WAITING):
         changed = _ai_new_incident(r, now)
-    # Erst bekommt jeder offene Einsatz ein Fahrzeug, dann werden Einsätze bis zur Fahrzeugzahl aufgefüllt.
     open_incidents = [i for i in r['incidents'] if not i['closed']]
+    if not _crews(r) and ai_mode(r):
+        # Allein ohne eigenes Fahrzeug: Feuerwehr-Einsätze bekommen die volle Alarmierung nach AAO
+        # (KI-Besatzungen, Rettungsdienst inklusive). Reine RD-Einsätze laufen unten über den Bedarf.
+        for inc in open_incidents:
+            if inc.get('stichwort') in aao.STICHWORTE:
+                if inc['progress'] < AI_REINFORCE_BELOW and _ai_alarm_aao(r, inc, now):
+                    changed = True
+        open_incidents = [i for i in open_incidents if i.get('stichwort') not in aao.STICHWORTE]
+    # Erst bekommt jeder offene Einsatz ein Fahrzeug, dann werden Einsätze bis zum Bedarf aufgefüllt –
+    # nacheinander (höchstens eines je AI_DISPATCH_STEP Sekunden) und jeweils das nächstgelegene freie.
     for inc in open_incidents:
         if not inc['assigned']:
-            v = _ai_vehicle(r, inc, now)
+            v = _ai_next_vehicle(r, inc, now)
             if v and ai_dispatch(r, inc, v, now):
+                inc['ai_next'] = now + AI_DISPATCH_STEP
                 changed = True
     for inc in open_incidents:
-        while len(inc['assigned']) < needed_vehicles(inc) and inc['progress'] < AI_REINFORCE_BELOW:
-            v = _ai_vehicle(r, inc, now)
-            if not v or not ai_dispatch(r, inc, v, now):
-                break
+        if massnahmen.ist_katalog(inc) and inc['mn']['nachforderungen']:
+            if _ai_nachforderung(r, inc, now):
+                changed = True
+            continue
+        if (inc['assigned'] and inc['progress'] < AI_REINFORCE_BELOW and now >= inc.get('ai_next', 0)
+                and missing_roles(r, inc)):
+            v = _ai_next_vehicle(r, inc, now)
+            if v and ai_dispatch(r, inc, v, now):
+                inc['ai_next'] = now + AI_DISPATCH_STEP
+                changed = True
+    return changed
+
+
+def _ai_nachforderung(r, inc, now):
+    """KI-Leitstelle erfüllt eine Nachforderung nach NACHFORDERUNG_KI_DELAY Sekunden: Fahrzeug mit der
+    geforderten Fähigkeit (game/flotte.py), zuerst Spielerfahrzeuge, sonst mit KI-Besatzung (auch im
+    Mehrspielerbetrieb), jeweils das nächstgelegene."""
+    if now - inc['mn'].get('nachgefordert', now) < NACHFORDERUNG_KI_DELAY:
+        return False
+    changed = False
+    for faehigkeit in massnahmen.offene_nachforderungen(inc, r['vehicles']):
+        free = [v for v in r['vehicles'].values()
+                if _free(v) and is_kfz(v) and v.get('org') != 'rd' and faehigkeit in _faehigkeiten(v)]
+        free.sort(key=lambda v: (not v['owner'], _distance(v['base'], inc['pos'])))
+        if free and ai_dispatch(r, inc, free[0], now):
             changed = True
     return changed
 
@@ -457,11 +948,12 @@ def ai_group_leaders(r, now):
     solo = is_solo(r)
     changed = False
     for inc in r['incidents']:
-        if inc['closed'] or inc['working']:
+        if inc['closed'] or inc['working'] or massnahmen.ist_katalog(inc):
             continue
         on_site = [r['vehicles'][vid] for vid in inc['assigned']
                    if vid in r['vehicles'] and r['vehicles'][vid]['phase'] == 'vorort'
-                   and not r['vehicles'][vid]['owner']]
+                   and not r['vehicles'][vid]['owner'] and not released(r, r['vehicles'][vid])
+                   and is_kfz(r['vehicles'][vid])]
         if solo and on_site:
             emit(r, 'KI-Gruppenführer', f'{inc["title"]}: Mannschaft beginnt Maßnahmen.')
         else:
@@ -481,8 +973,18 @@ def weather_work_factor(r):
     return WORK_FACTOR.get(r['weather'], 1)
 
 
+def ensure_fleet(r):
+    """Fehlende Fahrzeuge der Flotte nachrüsten (Sicherheitsnetz; gespeicherte Räume stellt sync_fleet um)."""
+    for v in FLEET:
+        if v['id'] not in r['vehicles']:
+            r['vehicles'][v['id']] = _fresh_vehicle(v)
+        else:
+            r['vehicles'][v['id']].setdefault('org', v['org'])
+
+
 def update(r, now=None):
     now = time.time() if now is None else now
+    ensure_fleet(r)
     changed = run_ai(r, now)
     if r['weather_mode'] == 'auto' and now - r['weather_at'] > 150:
         r['weather'] = WEATHER[int(now // 150) % len(WEATHER)]
@@ -495,21 +997,64 @@ def update(r, now=None):
         # Fahrten aus sehr alten Räumen ohne phase_until enden nach der alten Pauschale.
         if now < v.get('phase_until', v['phase_at'] + LEGACY_TRAVEL_TIME):
             continue
+        # Anhänger und Abrollbehälter melden sich nicht selbst; sie kommen mit ihrem Zugfahrzeug an.
+        talk = is_kfz(v)
         if v['phase'] == 'anfahrt':
             _stop(v, 'vorort', v.get('phase_to') or v['base'], now)
-            v['status'] = 4
-            emit(r, v['call'], 'Status 4 – Einsatzstelle erreicht.')
+            if _manual(v):
+                emit(r, v['call'], 'Einsatzstelle erreicht – bitte Status 4 geben.')
+            else:
+                v['status'] = 4
+                if talk:
+                    emit(r, v['call'], 'Status 4 – Einsatzstelle erreicht.')
         else:
             _stop(v, 'wache', v['base'], now)
-            v.update(status=2, incident=None, vorbelastet=False)
-            emit(r, v['call'], 'Status 2 – wieder einsatzbereit auf Wache.')
+            v['incident'] = None
+            v['tank'] = float(massnahmen.tank_voll(v))  # auf der Wache wieder voll
+            v.pop('vorbelastet', None)  # ausgeruht (siehe _alarm_unterwegs)
+            if v.get('towing'):
+                _decouple(r, v, now)
+            if _coupled(r, v):
+                # Abgestellt an der eigenen Wache; das Zugfahrzeug fährt allein weiter heim.
+                r['vehicles'][v['towed_by']]['towing'] = None
+            v['towed_by'] = None
+            if _manual(v):
+                emit(r, v['call'], 'Auf der Wache angekommen – bitte Status 2 geben.')
+            else:
+                v['status'] = 2
+                if talk:
+                    emit(r, v['call'], 'Status 2 – wieder einsatzbereit auf Wache.')
         changed = True
+    if _return_waiting(r, now):
+        changed = True
+    # Alarmiertes Fahrzeug ohne Spieler (z. B. Verbindung verloren): KI-Besatzung rückt aus.
+    for v in r['vehicles'].values():
+        if v['phase'] == 'wache' and v['incident'] and not _manual(v) and not _coupled(r, v):
+            inc = next((i for i in r['incidents'] if i['id'] == v['incident'] and not i['closed']), None)
+            if inc:
+                _depart(r, v, inc, now)
+                emit(r, v['call'], 'Status 3 – KI-Besatzung rückt aus.')
+            else:
+                v['incident'] = None
+                v.pop('alarmed_at', None)
+            changed = True
+    # Sprechwunsch ohne Spieler in der Leitstelle: die KI-Leitstelle antwortet nach kurzer Zeit.
+    if ai_dispatcher(r):
+        for v in r['vehicles'].values():
+            if v.get('speak') and now - v['speak'] >= AI_SPEAK_DELAY and not _speaks_to_elw(r, v):
+                v.pop('speak')
+                v['speak_ok'] = now
+                emit(r, 'KI-Leitstelle', f'{v["call"]}: Sprechaufforderung (J) – bitte sprechen.')
+                changed = True
     if ai_group_leaders(r, now):
         changed = True
     for inc in r['incidents']:
-        if inc['closed'] or not inc['working']:
+        if inc['closed']:
             continue
-        if _progress_incident(r, inc, now):
+        if massnahmen.ist_katalog(inc):
+            _progress_katalog(r, inc, now)
+            changed = True
+        elif inc['working'] and _progress_incident(r, inc, now):
             changed = True
     if changed:
         _prune_incidents(r)
@@ -530,36 +1075,123 @@ def _latest_closed(incidents, count):
 
 def _progress_incident(r, inc, now):
     changed = False
+    # Gearbeitet wird mit Löschfahrzeugen/DLK; reine RD-Einsätze mit RTW/NEF.
+    working_roles = {'fw', 'dlk'} if einsaetze.bedarf(inc).get('fw') else {'rtw', 'nef'}
     active = [r['vehicles'][vid] for vid in inc['assigned']
-              if vid in r['vehicles'] and r['vehicles'][vid]['phase'] == 'vorort']
+              if vid in r['vehicles'] and r['vehicles'][vid]['phase'] == 'vorort'
+              and not released(r, r['vehicles'][vid])
+              and rolle(r['vehicles'][vid]) in working_roles]
     if active:
         elapsed = now - inc.get('updated', now)
-        speed = min(3.5, 1.2 + len(active) * .55) * weather_work_factor(r)
+        # Kleine Einsätze sind schnell erledigt, große dauern länger; mit Drehleiter löscht es sich schneller.
+        speed = min(3.5, 1.2 + len(active) * .55) * weather_work_factor(r) * einsaetze.dauer(inc)
+        if any(rolle(v) == 'dlk' for v in active) and einsaetze.info(inc)['category'] == 'brand':
+            speed *= DLK_BONUS
         inc['progress'] = min(100, inc['progress'] + elapsed * speed)
         changed = True
         for section in inc.get('sections', {}).values():
             present = sum(1 for vid in section['vehicles']
-                          if vid in r['vehicles'] and r['vehicles'][vid]['phase'] == 'vorort')
+                          if vid in r['vehicles'] and r['vehicles'][vid]['phase'] == 'vorort'
+                          and not released(r, r['vehicles'][vid]))
             if present:
                 section_speed = min(3, 0.8 + present * .55) * weather_work_factor(r)
                 section['progress'] = min(100, section.get('progress', 0) + elapsed * section_speed)
     inc['updated'] = now
     if inc['progress'] >= 100:
-        _finish_incident(r, inc, now)
-        emit(r, 'Leitstelle', f'Einsatz {inc["title"]} abgearbeitet – Rückfahrt eingeleitet.')
+        _finish_incident(r, inc, now, 'abgearbeitet')
         changed = True
     return changed
 
 
-def _finish_incident(r, inc, now):
-    """Einsatz abschließen, Abschnitte leeren und alle noch zugeordneten Fahrzeuge heimschicken."""
+def _ki_fahrzeuge(r, inc, now):
+    """Unbesetzte Fahrzeuge vor Ort, für die der KI-GF Maßnahmen wählt (wie ai_group_leaders)."""
+    on_site = [v for v in massnahmen.vor_ort(inc, r['vehicles']) if not v['owner']]
+    if is_solo(r):
+        return on_site
+    waited = [v for v in on_site if now - max(v['phase_at'], v.get('unattended_since', 0)) >= UNATTENDED_DELAY]
+    for v in waited:
+        if v['id'] not in inc['mn']['ki_fz']:
+            inc['mn']['ki_fz'].append(v['id'])
+            emit(r, 'KI-Gruppenführer', f'KI übernimmt {v["call"]}: {inc["title"]}.')
+    return waited
+
+
+def _progress_katalog(r, inc, now):
+    """Katalog-Einsatz: Lage und Maßnahmen fortschreiben, KI-GF entscheiden lassen, bei Erfolg abschließen."""
+    for author, message in massnahmen.tick(inc, r['vehicles'], now, r['weather'], weather_work_factor(r)):
+        # Meldungen der Einsatzleitung nennen den Ort, Fahrzeugmeldungen erkennt man am Funkrufnamen.
+        emit(r, author, f'{inc["address"]}: {message}' if author == 'Einsatzleitung' else message)
+    if not massnahmen.fertig(inc):
+        for author, message in massnahmen.ki_waehlen(inc, _ki_fahrzeuge(r, inc, now), now,
+                                                     weather_work_factor(r)):
+            emit(r, author, message)
+        inc['progress'] = massnahmen.fortschritt(inc)
+    if massnahmen.fertig(inc):
+        _finish_incident(r, inc, now, 'abgearbeitet')
+        emit(r, 'Leitstelle', massnahmen.bilanz_text(inc))
+
+
+def _finish_incident(r, inc, now, word, abgebrochen=False):
+    """Einsatz abschließen, Abschnitte leeren, Fahrzeuge freigeben und „Einsatz … {word}“ melden.
+
+    Fahrzeuge auf Anfahrt und mit KI-Besatzung fahren sofort heim. Spielerfahrzeuge an der Einsatzstelle
+    bleiben dort frei stehen, bis ihr GF „Zurück zur Wache“ (oder Status 1) meldet; nach RETURN_DELAY
+    Sekunden fahren sie von selbst (siehe _return_waiting)."""
+    if massnahmen.ist_katalog(inc):
+        # Katalog-Einsätze bekommen ihre Einsatzbilanz; der Maßnahmen-Zustand wird danach nicht mehr gebraucht.
+        inc['bilanz'] = massnahmen.bilanz(inc, now, abgebrochen)
+        del inc['mn']
     inc.update(closed=True, progress=100, closed_at=now)
     for section in inc.get('sections', {}).values():
         section['vehicles'] = []
+    waiting = False
     for vid in inc['assigned']:
         v = r['vehicles'].get(vid)
-        if v and v['incident'] == inc['id'] and v['phase'] in ('anfahrt', 'vorort'):
+        if not v or v['incident'] != inc['id'] or _coupled(r, v):
+            continue
+        if v['phase'] == 'wache':
+            # Alarmiert, aber noch nicht ausgerückt (Status 3 fehlt): bleibt einfach auf der Wache.
+            v['incident'] = None
+            v.pop('alarmed_at', None)
+            if v.get('towing'):
+                _decouple(r, v, now)
+            continue
+        if v['phase'] not in ('anfahrt', 'vorort'):
+            continue
+        if v['phase'] == 'vorort' and v['owner']:
+            v.setdefault('released_at', now)
+            waiting = True
+        else:
             _send_home(r, v, now)
+    tail = 'Einsatzstelle frei, Fahrzeuge melden Rückfahrt.' if waiting else 'Rückfahrt eingeleitet.'
+    emit(r, 'Leitstelle', f'Einsatz {inc["title"]} {word} – {tail}')
+
+
+def released(r, v):
+    """Steht das Fahrzeug frei an der Einsatzstelle (Maßnahmen abgeschlossen oder Einsatz beendet)?"""
+    if v['phase'] != 'vorort':
+        return False
+    if v.get('released_at') is not None:
+        return True
+    inc = next((i for i in r['incidents'] if i['id'] == v['incident']), None)
+    return inc is None or inc['closed']
+
+
+def _return_waiting(r, now):
+    """Freie Fahrzeuge an der Einsatzstelle fahren heim, wenn kein Spieler sie führt oder der GF zu lange wartet.
+    Ein angekoppelter Anhänger fährt mit seinem Zugfahrzeug (_send_home), nicht allein."""
+    changed = False
+    for v in r['vehicles'].values():
+        if not released(r, v) or _coupled(r, v):
+            continue
+        since = v.get('released_at', v['phase_at'])
+        if v['owner'] and now - since < RETURN_DELAY:
+            continue
+        _send_home(r, v, now)  # Spielerfahrzeuge behalten ihren Status, den gibt der GF selbst
+        emit(r, v['call'], 'Einsatzstelle verlassen, Rückfahrt zur Wache.' if _manual(v)
+             else 'Status 1 – Einsatzstelle verlassen, Rückfahrt zur Wache.')
+        changed = True
+    return changed
 
 
 def _send_home(r, v, now):
@@ -568,6 +1200,7 @@ def _send_home(r, v, now):
     Bricht die Anfahrt ab, fährt das Fahrzeug den bisherigen Weg zurück, mit demselben Tempo je
     Abschnitt, braucht also so lange, wie es schon gefahren ist. Vom Einsatzort aus geht es über
     den schnellsten Weg heim (ohne Ausrückzeit)."""
+    towed = r['vehicles'].get(v.get('towing') or '')
     if v['phase'] == 'anfahrt':
         route, times = _timeline(v)
         elapsed = min(times[-1], max(times[0], now - v['phase_at']))
@@ -578,28 +1211,76 @@ def _send_home(r, v, now):
         if len(back) == 1:
             back, back_times = [here, here], [0, 0]
     else:
-        back, back_times = plan_trip(r, v, vehicle_position(v, now), v['base'])
+        start = vehicle_position(v, now)
+        if towed and tuple(towed['base']) != tuple(v['base']):
+            # Fremder Anhänger (Abrollbehälter eines LZ auf dem WLF des FTZ): erst dort abstellen, dann heim.
+            drop = plan_legs(r, v, [(start, towed['base'], True)])
+            _start_trip(towed, 'rueckfahrt', *drop, now)
+            towed['status'] = 1
+            back, back_times = plan_legs(r, v, [(start, towed['base'], True), (towed['base'], v['base'], False)])
+            towed = None
+        else:
+            back, back_times = plan_trip(r, v, start, v['base'])
     _start_trip(v, 'rueckfahrt', back, back_times, now)
-    v['status'] = 1
+    if not _manual(v):
+        v['status'] = 1
+    if towed:
+        _follow(towed, v)
+        towed['status'] = 1
 
 
 def _snapshot_incident(r, inc, now):
     if not inc['closed']:
-        # Voraussichtliche Fahrzeit jedes alarmierbaren Fahrzeugs; das Frontend sortiert die Alarm-Auswahl danach.
-        eta = {v['id']: round(alarm_eta(r, v, inc['pos'], now))
-               for v in r['vehicles'].values() if alarmable(v)}
-        return {**inc, 'need': needed_vehicles(inc), 'ai_crew_block': ai_crew_block(r, inc), 'eta': eta}
-    return {key: value for key, value in inc.items() if key != 'sections'}
+        shown = {key: value for key, value in inc.items() if key != 'mn'}  # Variante erst nach dem Erkunden
+        if massnahmen.ist_katalog(inc):
+            shown['massnahmen'] = massnahmen.snapshot(inc, r['vehicles'], now)
+        # Voraussichtliche Fahrzeit je alarmierbarem Fahrzeug (auch Status 1 ab seiner Position), damit die
+        # Leitstelle beim Alarmieren abwägen kann.
+        etas = {v['id']: round(t) for v in r['vehicles'].values() if alarmable(r, v)
+                and (t := alarm_eta(r, v, inc['pos'], now)) is not None}
+        return {**shown, **einsaetze.info(inc), 'need': needed_vehicles(inc), 'ai_crew_block': ai_crew_block(r, inc),
+                'eta': etas}
+    return {**{key: value for key, value in inc.items() if key != 'sections'}, **einsaetze.info(inc)}
 
 
-def snapshot(r, now=None):
+# Felder, die das Frontend für ein Fahrzeug auf der Wache nicht braucht (Position = Wache).
+_AT_STATION = ('phase_at', 'phase_from', 'phase_to', 'phase_until', 'phase_route', 'phase_times',
+               'unattended_since')
+# Ein angehängter Anhänger fährt die Route seines Zugfahrzeugs; das Frontend zeichnet ihn am Zugfahrzeug.
+_TOWED = ('phase_from', 'phase_to', 'phase_route', 'phase_times')
+
+
+def _snapshot_vehicle(v, full):
+    """Fahrzeug für das Frontend: leere Felder und Wegdaten, die es nicht braucht, fallen weg.
+    Die festen Felder (STATIC_KEYS) nur, wenn full – sonst hat das Frontend sie schon."""
+    skip = set() if full else set(STATIC_KEYS)
+    if v.get('phase') == 'wache':
+        skip.update(_AT_STATION)
+    if v.get('towed_by'):
+        skip.update(_TOWED)
+    shown = {key: value for key, value in v.items() if key not in skip and value is not None}
+    # Tank (Liter): nur wenn nicht voll, gerundet – das Frontend nimmt sonst „voll“ an (state.tank_voll).
+    if 'tank' in shown:
+        if shown['tank'] >= massnahmen.tank_voll(v):
+            del shown['tank']
+        else:
+            shown['tank'] = round(shown['tank'])
+    return shown
+
+
+def snapshot(r, now=None, fleet_rev=None):
+    """Zustand für das Frontend. fleet_rev: Stand der festen Fahrzeugdaten, den das Frontend schon hat.
+    Stimmt er mit dem Raum überein, fehlen Rufname, Typ, Wache usw. (spart bei 78 Fahrzeugen viel pro Abfrage)."""
     now = time.time() if now is None else now
     shown = {id(i) for i in _latest_closed(r['incidents'], SNAPSHOT_CLOSED)}
+    full = fleet_rev != r.get('fleet_rev', 0)
     return {
         'server_time': now,
         'players': [{'id': p['id'], 'name': p['name'], 'vehicle': p['vehicle'], 'role': p['role']}
                     for p in r['players'].values()],
-        'vehicles': list(r['vehicles'].values()),
+        'vehicles': [_snapshot_vehicle(v, full) for v in r['vehicles'].values()],
+        'fleet_rev': r.get('fleet_rev', 0),
+        'fleet_full': full,
         'incidents': [_snapshot_incident(r, i, now) for i in r['incidents'] if not i['closed'] or id(i) in shown],
         'radio': r['radio'][-100:],
         'rev': r['rev'],
@@ -610,9 +1291,14 @@ def snapshot(r, now=None):
         'channels': r['channels'],
         'roles': r['roles'],
         'weather': r['weather'],
+        'tank_voll': {kind: tank for kind in {v['kind'] for v in FLEET}
+                      if (tank := massnahmen.tank_voll({'kind': kind}))},
         'weather_mode': r['weather_mode'],
         'drive_slowdown': drive_slowdown(r),
         'work_factor': weather_work_factor(r),
+        'complete_min': COMPLETE_MIN,
+        'complete_all': COMPLETE_ALL,
+        'return_delay': RETURN_DELAY,
     }
 
 
@@ -630,15 +1316,18 @@ def handle(r, data, account_id, account_name, is_developer, now):
     if not p or p['account'] != account_id:
         raise ValueError('Sitzung abgelaufen – bitte neu beitreten')
     p['last'] = now
+    fleet_rev = data.get('fleet_rev')
     if action == 'state':
-        return {'state': snapshot(r, now)}
+        return {'state': snapshot(r, now, fleet_rev)}
     if action == 'settings':
         _settings(r, pid, data, now)
         emit(r, 'System', 'Raumeinstellungen aktualisiert.')
         r['rev'] += 1
-        return {'state': snapshot(r, now)}
+        return {'state': snapshot(r, now, fleet_rev)}
     if action == 'voice_signal':
         return _voice_signal(r, pid, data)
+    if action == 'aao':
+        return _aao(r, pid, data)
     if action == 'voice_poll':
         since = max(0, to_int(data.get('since', 0), 'Nachrichtennummer'))
         messages = [m for m in r['voice_messages'] if m['to'] == pid and m['seq'] > since]
@@ -648,7 +1337,7 @@ def handle(r, data, account_id, account_name, is_developer, now):
         raise ValueError('Unbekannte Aktion')
     if handler(r, pid, p, data, now, is_developer) is not UNCHANGED:
         r['rev'] += 1
-    return {'state': snapshot(r, now)}
+    return {'state': snapshot(r, now, fleet_rev)}
 
 
 def _join(r, account_id, name, now):
@@ -671,11 +1360,13 @@ def _settings(r, pid, data, now):
         if not v:
             raise ValueError('Fahrzeug fehlt')
         call = str(data.get('call', '')).strip()[:55]
-        seats = to_int(data.get('seats', 9), 'Sitzplätze')
-        if not call or not 1 <= seats <= 12:
+        # Anhänger und Abrollbehälter haben keine Sitzplätze.
+        seats = to_int(data.get('seats', 9), 'Sitzplätze') if is_kfz(v) else 0
+        if not call or (is_kfz(v) and not 1 <= seats <= 12):
             raise ValueError('Ungültige Fahrzeugdaten')
         v['call'] = call
         v['seats'] = seats
+        r['fleet_rev'] = r.get('fleet_rev', 0) + 1
     elif kind == 'channels':
         channels = data.get('channels')
         if not isinstance(channels, list) or not 1 <= len(channels) <= 8:
@@ -771,6 +1462,8 @@ def _claim(r, pid, p, data, now, is_developer):
     v = r['vehicles'].get(str(data.get('vehicle', '')))
     if not v:
         raise ValueError('Fahrzeug fehlt')
+    if not is_kfz(v):
+        raise ValueError('Anhänger und Abrollbehälter fahren nur mit einem Zugfahrzeug – bitte ein Kfz übernehmen')
     if v['owner'] and v['owner'] != pid:
         raise ValueError('Fahrzeug ist bereits besetzt')
     if p['vehicle'] and r['vehicles'][p['vehicle']]['phase'] != 'wache':
@@ -789,7 +1482,7 @@ def _release(r, pid, p, data, now, is_developer):
     if not p['vehicle']:
         return
     v = r['vehicles'][p['vehicle']]
-    if v['phase'] != 'wache':
+    if v['phase'] != 'wache' or v['incident']:
         raise ValueError('Im Einsatz nicht aussteigen')
     v['owner'] = None
     p['vehicle'] = None
@@ -804,12 +1497,81 @@ def _status(r, pid, p, data, now, is_developer):
     status = to_int(data.get('status', 0), 'Status')
     if status not in range(1, 7):
         raise ValueError('Ungültiger Status')
-    if v['phase'] != 'wache' and status in (2, 6):
-        raise ValueError('Status während Einsatz gesperrt')
-    if v['phase'] == 'wache' and status in (3, 4):
-        raise ValueError('Status 3/4 erfolgt durch Einsatzfahrt')
+    if status == 5:
+        # Sprechwunsch: ändert den Fahrzeugstatus nicht, die Leitstelle antwortet mit Sprechaufforderung.
+        v['speak'] = now
+        v.pop('speak_ok', None)
+        emit(r, v['call'], f'Status 5 – Sprechwunsch ({p["name"]}).')
+        return
+    alarmed = v['phase'] == 'wache' and v['incident']
+    if status == 3 and not (v['incident'] and v['phase'] in ('wache', 'anfahrt')):
+        raise ValueError('Status 3 nur nach einer Alarmierung')
+    if status == 4 and v['phase'] != 'vorort':
+        raise ValueError('Status 4 erst an der Einsatzstelle')
+    if status in (2, 6) and (v['phase'] != 'wache' or v['incident']):
+        raise ValueError(f'Status {status} nur auf der Wache ohne Einsatz')
+    if status == 1 and (v['phase'] == 'anfahrt' or alarmed):
+        raise ValueError('Status 1 nicht während der Anfahrt')
+    if v['phase'] == 'vorort' and status == 1:
+        # „Frei über Funk“ an der Einsatzstelle heißt: Einsatzstelle verlassen, zurück zur Wache.
+        return _return_home(r, pid, p, data, now, is_developer)
     v['status'] = status
+    if status == 3 and v['phase'] == 'wache':
+        inc = next((i for i in r['incidents'] if i['id'] == v['incident'] and not i['closed']), None)
+        if not inc:
+            v['incident'] = None
+            raise ValueError('Einsatz ist bereits beendet')
+        _depart(r, v, inc, now)
+        emit(r, v['call'], f'Status 3 – rückt aus ({p["name"]}).')
+        return
     emit(r, v['call'], f'Status {status} – {p["name"]}.')
+
+
+def _speaks_to_elw(r, v):
+    """ELW mit Spieler, der für dieses Fahrzeug die Kommunikation führt (nicht für den ELW selbst)."""
+    inc = next((i for i in r['incidents'] if i['id'] == v.get('incident') and not i['closed']), None)
+    elw = leader(r, inc) if inc else None
+    return elw if elw and elw is not v and elw['owner'] else None
+
+
+def _is_leader(r, p, inc):
+    """Spieler sitzt auf dem ELW, der diesen Einsatz leitet."""
+    elw = leader(r, inc)
+    return bool(elw and p.get('vehicle') == elw['id'] and elw['owner'] == p['id'])
+
+
+def _speak(r, pid, p, data, now, is_developer):
+    """Sprechaufforderung (J) auf einen Sprechwunsch (Status 5).
+
+    Führt ein ELW die Gesamteinsatzleitung, sprechen die Fahrzeuge seines Einsatzes mit ihm, und er
+    beantwortet ihre Sprechwünsche. Die Leitstelle beantwortet alle übrigen (auch den des ELW)."""
+    v = r['vehicles'].get(str(data.get('vehicle', '')))
+    if not v or not v.get('speak'):
+        raise ValueError('Kein Sprechwunsch von diesem Fahrzeug')
+    elw = _speaks_to_elw(r, v)
+    if elw:
+        if p.get('vehicle') != elw['id']:
+            raise ValueError(f'Kommunikation läuft über die Einsatzleitung ({elw["call"]})')
+        author = elw['call']
+    else:
+        _require_dispatcher(r, pid)
+        author = 'Leitstelle'
+    v.pop('speak', None)
+    v['speak_ok'] = now
+    emit(r, author, f'{v["call"]}: Sprechaufforderung (J) – bitte sprechen.')
+
+
+def _elw_take(r, pid, p, data, now, is_developer):
+    """GF auf einem ELW übernimmt einen offenen Einsatz – immer nur einen."""
+    if p['role'] != 'gf' or not p['vehicle']:
+        raise ValueError('Zuerst einen ELW übernehmen')
+    v = r['vehicles'][p['vehicle']]
+    if rolle(v) != 'elw':
+        raise ValueError('Nur ein ELW kann die Einsatzleitung übernehmen')
+    if not _free(v):
+        raise ValueError('Der ELW leitet bereits einen Einsatz – erst nach dessen Ende ein neuer')
+    inc = _open_incident(r, data)
+    alarm(r, inc, v, now)
 
 
 def _incident(r, pid, p, data, now, is_developer):
@@ -821,8 +1583,72 @@ def _incident(r, pid, p, data, now, is_developer):
     pos = locate(address)
     if not safe_location(pos):
         raise ValueError('An dieser Stelle liegt eine Feuerwache oder ein Gerätehaus – anderen Einsatzort wählen')
-    r['incidents'].append(new_incident(title, address, pos, p['name'], now))
-    emit(r, 'Leitstelle', f'Neuer Einsatz: {title} – {address}.')
+    inc = new_incident(title, address, pos, p['name'], now)
+    r['incidents'].append(inc)
+    emit(r, 'Leitstelle', f'Neuer Einsatz: {inc["title"]} – {address}.')
+    _alarm_aao_auswahl(r, inc, data.get('vehicles'), now)
+
+
+def _alarm_aao_auswahl(r, inc, ids, now):
+    """Von der Leitstelle übernommene AAO-Auswahl alarmieren; Bedarf und virtuelle Kräfte laut AAO.
+
+    Die Leitstelle wählt bewusst aus: Unbesetzte Fahrzeuge (KI-Besatzung) sind hier ohne die Sperre aus
+    ai_crew_block erlaubt. Danach gilt die Zahl der AAO-Pflichtfahrzeuge als Bedarf."""
+    v = aao_vorschlag(r, inc, inc.get('stichwort'), inc['address'])
+    if v:
+        inc['aao_soll'] = len(_aktiv(r, inc)) + sum(
+            1 for x in v['fahrzeuge'] + v['fehlt'] if not x['optional'] and x.get('status') != 'alarmiert')
+    if ids is None:
+        return
+    if not isinstance(ids, list) or len(ids) > len(r['vehicles']):
+        raise ValueError('Fahrzeugauswahl ungültig')
+    alarm_batch(r, inc, ids, now, 'Leitstelle')
+    _emit_meldungen(r, inc, v, 'Leitstelle')
+
+
+def _aao(r, pid, data):
+    """Nur lesen: AAO-Vorschlag für Stichwort und Ort bzw. für das neue Stichwort eines laufenden Einsatzes."""
+    _require_dispatcher(r, pid)
+    stichwort = aao.normalisiere(data.get('stichwort'))
+    if not stichwort:
+        raise ValueError('Bitte ein Stichwort aus der AAO wählen')
+    inc = None
+    address = str(data.get('address', '')).strip()[:120]
+    if data.get('incident'):
+        inc = _open_incident(r, data)
+        address = inc['address']
+    elif not address:
+        raise ValueError('Bitte zuerst den Einsatzort wählen')
+    else:
+        locate(address)
+    title = str(data.get('title', '')).strip()[:90]
+    return {'vorschlag': aao_vorschlag(r, inc, stichwort, address, title=title)}
+
+
+def _stufe(r, pid, p, data, now, is_developer):
+    """Stichwort eines laufenden Einsatzes ändern (Hoch-/Herabstufung) und die Differenz nachalarmieren."""
+    _require_dispatcher(r, pid)
+    inc = _open_incident(r, data)
+    neu = aao.normalisiere(data.get('stichwort'))
+    if not neu:
+        raise ValueError('Bitte ein Stichwort aus der AAO wählen')
+    alt = inc.get('stichwort') or aao.stichwort_aus_titel(inc['title'])
+    if neu != alt:
+        rest = inc['title'].split('·', 1)[1].strip() if '·' in inc['title'] else ''
+        if not rest or rest == aao.STICHWORTE.get(alt, {}).get('name'):
+            rest = aao.STICHWORTE[neu]['name']  # Standard-Meldebild mitwechseln (Kleinbrand → Mittelbrand)
+        inc['title'] = f'{neu} · {rest}'[:90]
+        inc['stichwort'] = neu
+        inc['kind'] = einordnen_mit_stichwort(neu, inc['title'])
+        richtung = 'hochgestuft' if aao.stufe(neu) >= aao.stufe(alt) else 'herabgestuft'
+        emit(r, 'Leitstelle', f'Einsatz {inc["address"]}: {richtung} {alt or "?"} → {neu}.')
+    _alarm_aao_auswahl(r, inc, data.get('vehicles', []), now)
+
+
+def _require_command(r, pid, p, inc, message):
+    """Leitstelle oder der ELW, der diesen Einsatz leitet."""
+    if r['dispatcher'] != pid and not _is_leader(r, p, inc):
+        raise ValueError(message)
 
 
 def _dispatch(r, pid, p, data, now, is_developer):
@@ -831,16 +1657,38 @@ def _dispatch(r, pid, p, data, now, is_developer):
     v = r['vehicles'].get(str(data.get('vehicle', '')))
     if not inc or inc['closed'] or not v:
         raise ValueError('Einsatz oder Fahrzeug nicht verfügbar')
-    if not alarmable(v):
+    if not alarmable(r, v):
         raise ValueError('Fahrzeug ist nicht frei')
-    if not v['owner'] and (reason := ai_crew_block(r, inc)):
+    zug = _dispatch_zug(r, v, data)
+    crew = zug or v  # ein Gespann fährt mit der Besatzung des Zugfahrzeugs
+    if not crew['owner'] and (reason := ai_crew_block(r, inc)):
         raise ValueError(f'Unbesetztes Fahrzeug nicht alarmierbar: {reason}')
-    emit(r, 'Leitstelle', alarm(r, inc, v, now))
+    name, note = alarm_name(v, zug, r), alarm_note(v)
+    alarm(r, inc, v, now, zug)
+    emit(r, 'Leitstelle', f'Alarm {name}: {inc["title"]}, {inc["address"]}.{note}')
+
+
+def _dispatch_zug(r, v, data):
+    """Zugfahrzeug für einen Anhänger/Abrollbehälter: das gewählte (data['zug']) oder ein freies passendes."""
+    if is_kfz(v):
+        return None
+    wanted = str(data.get('zug') or '')
+    if wanted:
+        zug = next((z for z in zug_candidates(r, v) if z['id'] == wanted), None)
+        if not zug:
+            raise ValueError(f'{v["call"]} kann nur mit {_zug_types(v)} fahren')
+        if not _free(zug) or zug.get('towing'):
+            raise ValueError(f'{zug["call"]} ist nicht frei')
+        return zug
+    zug = free_zug(r, v)
+    if not zug:
+        raise ValueError(f'Kein freies Zugfahrzeug ({_zug_types(v)}) für {v["call"]}')
+    return zug
 
 
 def _section_add(r, pid, p, data, now, is_developer):
-    _require_dispatcher(r, pid, 'Nur die Leitstelle kann Einsatzabschnitte anlegen')
     inc = _open_incident(r, data)
+    _require_command(r, pid, p, inc, 'Nur die Leitstelle oder die Einsatzleitung (ELW) kann Einsatzabschnitte anlegen')
     name = str(data.get('section', '')).strip()[:35]
     if not name:
         raise ValueError('Abschnittsname fehlt')
@@ -852,8 +1700,8 @@ def _section_add(r, pid, p, data, now, is_developer):
 
 
 def _section_assign(r, pid, p, data, now, is_developer):
-    _require_dispatcher(r, pid, 'Nur die Leitstelle kann Fahrzeuge zuweisen')
     inc = _open_incident(r, data)
+    _require_command(r, pid, p, inc, 'Nur die Leitstelle oder die Einsatzleitung (ELW) kann Fahrzeuge zuweisen')
     vid = str(data.get('vehicle', ''))
     name = str(data.get('section', ''))
     sections = inc.setdefault('sections', default_sections())
@@ -867,8 +1715,8 @@ def _section_assign(r, pid, p, data, now, is_developer):
 
 
 def _section_leader(r, pid, p, data, now, is_developer):
-    _require_dispatcher(r, pid, 'Nur die Leitstelle darf Abschnittsleiter bestimmen')
     inc = _open_incident(r, data)
+    _require_command(r, pid, p, inc, 'Nur die Leitstelle oder die Einsatzleitung (ELW) darf Abschnittsleiter bestimmen')
     sections = inc.setdefault('sections', default_sections())
     name = str(data.get('section', ''))
     leader = str(data.get('leader', ''))
@@ -887,6 +1735,10 @@ def _work(r, pid, p, data, now, is_developer):
     inc = _open_incident(r, data)
     if p['vehicle'] not in inc['assigned'] or r['vehicles'][p['vehicle']]['phase'] != 'vorort':
         raise ValueError('Zuerst muss ein Fahrzeug die Einsatzstelle erreichen')
+    if massnahmen.ist_katalog(inc):
+        raise ValueError('Bei diesem Einsatz wählst du die Maßnahmen unter „Meine Einsatzstelle“')
+    if r['vehicles'][p['vehicle']]['status'] != 4:
+        raise ValueError('Zuerst Status 4 geben (Einsatzstelle erreicht)')
     inc['working'] = True
     inc['updated'] = now
     emit(r, 'Einsatzleitung', f'{inc["title"]}: Maßnahmen eingeleitet.')
@@ -899,9 +1751,85 @@ def _close(r, pid, p, data, now, is_developer):
         raise ValueError('Einsatz nicht gefunden')
     if inc['closed']:
         raise ValueError('Einsatz ist bereits abgeschlossen')
-    _finish_incident(r, inc, now)
+    _finish_incident(r, inc, now, 'beendet', abgebrochen=True)
     _prune_incidents(r)
-    emit(r, 'Leitstelle', f'Einsatz {inc["title"]} beendet, Rückfahrt.')
+    if inc.get('bilanz'):
+        emit(r, 'Leitstelle', massnahmen.bilanz_text(inc))
+
+
+def _gf_vor_ort(r, p, data):
+    """Einsatz und eigenes Fahrzeug für Maßnahmen-Aktionen: nur der GF eines Fahrzeugs vor Ort."""
+    if p['role'] != 'gf' or not p['vehicle']:
+        raise ValueError('Nur ein GF am Einsatzort kann Maßnahmen starten')
+    inc = _open_incident(r, data)
+    if not massnahmen.ist_katalog(inc):
+        raise ValueError('Für diesen Einsatz gibt es keine Maßnahmenliste')
+    v = r['vehicles'][p['vehicle']]
+    if v['id'] not in inc['assigned'] or v['incident'] != inc['id'] or v['phase'] != 'vorort':
+        raise ValueError('Zuerst muss dein Fahrzeug die Einsatzstelle erreichen')
+    if v['status'] != 4:
+        raise ValueError('Zuerst Status 4 geben (Einsatzstelle erreicht)')
+    return inc, v
+
+
+def _massnahme(r, pid, p, data, now, is_developer):
+    inc, v = _gf_vor_ort(r, p, data)
+    emit(r, v['call'], massnahmen.starten(inc, v, str(data.get('key', '')), now, weather_work_factor(r)))
+
+
+def _massnahme_stop(r, pid, p, data, now, is_developer):
+    inc, v = _gf_vor_ort(r, p, data)
+    emit(r, v['call'], massnahmen.abbrechen(inc, v, str(data.get('key', ''))))
+
+
+def _own_vehicle(r, p, message):
+    if p['role'] != 'gf' or not p['vehicle'] or p['vehicle'] not in r['vehicles']:
+        raise ValueError(message)
+    return r['vehicles'][p['vehicle']]
+
+
+def _complete(r, pid, p, data, now, is_developer):
+    """GF meldet: Maßnahmen seines Fahrzeugs abgeschlossen, Einsatzstelle übergeben.
+
+    Danach steht das Fahrzeug frei an der Einsatzstelle (Zurück zur Wache). Der Einsatz ist abgearbeitet,
+    wenn er mindestens COMPLETE_ALL % erreicht hat oder kein anderes Spielerfahrzeug mehr daran arbeitet
+    (KI-Besatzungen zählen als fertig). Sonst arbeiten die übrigen Kräfte weiter."""
+    v = _own_vehicle(r, p, 'Nur der GF des Fahrzeugs kann Maßnahmen abschließen')
+    inc = _open_incident(r, data)
+    if inc.get('mn'):
+        # Katalog-Einsätze (docs/KONZEPT-MASSNAHMEN.md, Zustand in inc['mn']) werden über ihre Maßnahmen
+        # abgeschlossen. Nicht an inc['stichwort'] erkennen: Das AAO-Stichwort hat seit #51 jeder Einsatz.
+        raise ValueError('Bei diesem Einsatz über die Maßnahmen im Panel abschließen')
+    if v['id'] not in inc['assigned'] or v['incident'] != inc['id'] or v['phase'] != 'vorort':
+        raise ValueError('Dein Fahrzeug ist nicht an dieser Einsatzstelle')
+    if released(r, v):
+        raise ValueError('Maßnahmen sind bereits abgeschlossen')
+    if not inc['working']:
+        raise ValueError('Zuerst Maßnahmen starten')
+    if inc['progress'] < COMPLETE_MIN:
+        raise ValueError(f'Noch zu früh: Abschließen ab {COMPLETE_MIN} % Fortschritt '
+                         f'(jetzt {int(inc["progress"])} %)')
+    inc.setdefault('done', []).append(v['id'])
+    v['released_at'] = now
+    emit(r, v['call'], 'Maßnahmen abgeschlossen, Einsatzstelle übergeben.')
+    still_working = [o for o in (r['vehicles'].get(vid) for vid in inc['assigned'])
+                     if o and o['owner'] and o['incident'] == inc['id']
+                     and o['phase'] in ('anfahrt', 'vorort') and not released(r, o)]
+    if inc['progress'] >= COMPLETE_ALL or not still_working:
+        _finish_incident(r, inc, now, 'abgearbeitet')
+        _prune_incidents(r)
+
+
+def _return_home(r, pid, p, data, now, is_developer):
+    """GF schickt sein freies Fahrzeug von der Einsatzstelle zurück: Status 1, an der Wache Status 2."""
+    v = _own_vehicle(r, p, 'Nur der GF des Fahrzeugs kann es zurückschicken')
+    if v['phase'] != 'vorort':
+        raise ValueError('Dein Fahrzeug steht nicht an einer Einsatzstelle')
+    if not released(r, v):
+        raise ValueError('Fahrzeug ist noch im Einsatz – erst „Maßnahmen abschließen“')
+    _send_home(r, v, now)
+    v['status'] = 1  # Spielerfahrzeuge setzt _send_home nicht selbst auf Status 1
+    emit(r, v['call'], 'Status 1 – Einsatzstelle verlassen, Rückfahrt zur Wache.')
 
 
 def _radio(r, pid, p, data, now, is_developer):
@@ -924,12 +1852,19 @@ ACTIONS = {
     'claim': _claim,
     'release': _release,
     'status': _status,
+    'speak': _speak,
+    'elw_take': _elw_take,
     'incident': _incident,
     'dispatch': _dispatch,
+    'stufe': _stufe,
     'section_add': _section_add,
     'section_assign': _section_assign,
     'section_leader': _section_leader,
     'work': _work,
+    'massnahme': _massnahme,
+    'massnahme_stop': _massnahme_stop,
+    'complete': _complete,
+    'return_home': _return_home,
     'close': _close,
     'radio': _radio,
 }

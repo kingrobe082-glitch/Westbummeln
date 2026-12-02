@@ -27,9 +27,11 @@ BACKGROUND_COLOR = '#0a111b'
 
 # Alles, was die Seite zum Anzeigen braucht (und die Offline-Seite). Pfade relativ zu static/.
 SHELL_FILES = [
-    'css/app.css', 'css/pwa.css',
-    'js/agegate.js', 'js/app.js', 'js/game.js', 'js/voice.js', 'js/account.js', 'js/security.js',
+    'css/app.css', 'css/pwa.css', 'css/einsatzstelle.css',
+    'js/agegate.js', 'js/app.js', 'js/game.js', 'js/einsatzstelle.js', 'js/voice.js', 'js/account.js', 'js/security.js',
     'js/privacy.js', 'js/pwa.js',
+    'js/fme.js', 'js/fms.js', 'css/fme.css', 'sounds/Westbummeln_FME_ZVEI.wav',
+    'js/einsatzkarte.js', 'js/kartenzoom.js', 'css/einsatzkarte.css', 'css/fahrzeuge.css', 'js/fahrzeuge.js',
     'karte.webp',
     'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png',
 ]

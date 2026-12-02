@@ -37,7 +37,7 @@ from pathlib import Path
 
 from django.conf import settings
 
-from game import engine, rooms
+from game import aao, einsaetze, engine, rooms
 from integrations import discord
 
 log = logging.getLogger(__name__)
@@ -53,11 +53,20 @@ TIME_KEYS = frozenset({
     'ai_last',           # Raum: letzter KI-Einsatz
     'weather_at',        # Raum: letzter Wetterwechsel
     'phase_at',          # Fahrzeug: Beginn der Phase
+    'alarmed_at',        # Fahrzeug: alarmiert, wartet auf Status 3
+    'ai_next',           # Einsatz: frühestens dann alarmiert die KI das nächste Fahrzeug
+    'speak',             # Fahrzeug: Sprechwunsch (Status 5) seit
+    'speak_ok',          # Fahrzeug: Sprechaufforderung der Leitstelle
     'phase_until',       # Fahrzeug: Ankunft
     'unattended_since',  # Fahrzeug: seit wann ohne Spieler
+    'released_at',       # Fahrzeug: seit wann frei an der Einsatzstelle (wartet auf „Zurück zur Wache“)
     'updated',           # Einsatz: letzte Fortschrittsberechnung
     'closed_at',         # Einsatz: abgeschlossen um
-    'at',                # Raum: Kick-Gedächtnis
+    'at',                # Raum: Kick-Gedächtnis; Einsatz: Warnung seit (Maßnahmen)
+    # Maßnahmen (game/massnahmen.py, inc['mn'])
+    'notruf', 'alarm', 'eintreffen', 'feuer_aus',  # Einsatzzeiten für die Bilanz
+    'start', 'ende',     # laufende Maßnahme
+    'nachgefordert',     # Stichworterhöhung mit Nachforderung
 })
 # Kleinere Zahlen sind keine Zeitpunkte, sondern Startwerte wie ai_last=0 („noch nie“).
 EPOCH_MIN = 1_000_000_000
@@ -99,7 +108,36 @@ def _load_room(data):
     data['banned'] = {account: name for account, name in data.get('banned', [])}
     for p in data['players'].values():
         p.pop('radio_times', None)
+    # Räume von vor der AAO: alte Stichworte (F1, F2, TH1 …) auf die neuen abbilden.
+    for inc in data.get('incidents', []):
+        inc['title'] = einsaetze.migriere_titel(inc.get('title', ''))
+        aao.migriere_einsatz(inc)
     return data
+
+
+def _sync_fleet(code, room):
+    """Fahrzeuge an die aktuelle Flotte anpassen (alte Fahrzeug-IDs, geänderter Bestand in game/flotte.py).
+
+    Geht das schief, bekommt der Raum eine frische Flotte: Einsätze verlieren ihre Fahrzeuge, Spieler
+    steigen aus. Der Raum selbst (Spieler, Funk, Einsätze) bleibt erhalten."""
+    try:
+        renamed, removed, added = engine.sync_fleet(room)
+    except Exception:
+        log.exception('Raum %s: Fahrzeuge nicht übertragbar – frische Flotte', code)
+        room['vehicles'] = {v['id']: engine._fresh_vehicle(v) for v in engine.FLEET}
+        for p in room.get('players', {}).values():
+            p['vehicle'] = None
+            if p.get('role') == 'gf':
+                p['role'] = 'none'
+        for inc in room.get('incidents', []):
+            inc['assigned'] = []
+            for section in inc.get('sections', {}).values():
+                section['vehicles'] = []
+        room['fleet_rev'] = room.get('fleet_rev', 0) + 1
+        return
+    if renamed or removed:
+        log.warning('Raum %s: Flotte umgestellt – %d Fahrzeuge umbenannt, %d entfernt (%s), %d neu',
+                    code, len(renamed), len(removed), ', '.join(removed[:10]), len(added))
 
 
 def dumps(now=None):
@@ -144,6 +182,7 @@ def parse(text, now):
             raise ValueError(f'Raum {code!r} ist beschädigt')
         room = _load_room(data)
         shift_times(room, delta)
+        _sync_fleet(code, room)
         # Gnadenfrist: Spieler gelten erst GRACE Sekunden nach dem Start als offline.
         for p in room['players'].values():
             p['last'] = max(p['last'], now + GRACE - engine.OFFLINE_TIMEOUT)

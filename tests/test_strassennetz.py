@@ -62,7 +62,7 @@ def test_no_place_lies_in_the_river():
 
 
 def test_south_west_is_reached_over_the_bridge():
-    """Mühlenweg und Gartenweg liegen südlich des Bachs: Von FW West geht es über die Bürgerstraße."""
-    route = strassen.route(engine.BASE[1], engine.locate('Gartenweg'))
+    """Mühlenweg und Gartenweg liegen südlich des Bachs: Von LZ5 im Westen geht es über die Bürgerstraße."""
+    route = strassen.route(engine.BASE['LZ5'], engine.locate('Gartenweg'))
     assert any(on_bridge(p) for a, b in pairwise(route) for p in river_crossings(a, b))
     assert list(strassen.JUNCTIONS['buerger_bach']) in route

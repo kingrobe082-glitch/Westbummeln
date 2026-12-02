@@ -1,0 +1,462 @@
+"""Alarm- und Ausrückeordnung (game/aao.py) und ihre Anbindung an die Spiellogik."""
+import json
+from collections import Counter
+
+import pytest
+
+from game import aao, einsaetze, engine, persistence
+
+NOW = 1_000_000.0
+FLOTTE = aao.flotte_liste()
+
+
+def pflicht(stichwort, ort='Schulstraße', fahrzeuge=FLOTTE):
+    """Pflichtfahrzeuge als Multimenge (Einheit, Typ)."""
+    v = aao.vorschlag(stichwort, fahrzeuge, ort=ort)
+    return Counter((x['einheit'], aao._norm(x['typ'])) for x in v['fahrzeuge'] if not x['optional'])
+
+
+def enthaelt(gross, klein):
+    return not (klein - gross)
+
+
+# ------------------------------------------------------------------ Daten
+
+def test_alle_regeln_sind_lesbar_und_typen_gibt_es_in_der_einheit():
+    bestand = {e: {aao._norm(t) for t in [x['typ'] for x in FLOTTE if x['einheit'] == e]} for e in aao.AAO_FLOTTE}
+    for stichwort, daten in aao.STICHWORTE.items():
+        for regel in aao.parse_alarm(daten['alarm'], stichwort):
+            if regel['alle'] or regel['einheit'] in ('zuständig', 'alle LZ'):
+                continue
+            for einheit in regel['einheit'].split(' oder '):
+                assert {aao._norm(t) for t in regel['typen']} & bestand[einheit], (stichwort, einheit, regel)
+
+
+def test_alle_stichworte_aus_dem_pdf():
+    assert set(aao.STICHWORTE) == {
+        'B 1', 'B 2', 'B 2 Y', 'B 3', 'B 4', 'BMA', 'B Container', 'B Schiene', 'VEG 1', 'VEG 2', 'VEG 3',
+        'TH 1', 'TH 2', 'TH Y', 'TH 3', 'TH Öl', 'TH Wasser', 'TH Sturm', 'TH Tier', 'TH Bahn', 'TH Drohne',
+        'ABC 1', 'ABC 2', 'ABC 3', 'MANV 1', 'MANV 2', 'Verpflegung', 'Nachschub', 'Führung'}
+
+
+def test_regeltext_mit_gruppe_sonderfall_und_bedingung():
+    b1, = aao.parse_alarm('zuständig: 1 HLF/LF (LZ2: MLF)')
+    assert b1['typen'] == ['HLF 20', 'HLF 10', 'LF 20', 'LF 10', 'LF 20 Wald'] and b1['sonder'] == {'LZ2': ['MLF']}
+    dlk, = aao.parse_alarm('LZ1: 1 DLK 23/12 [Rettungshöhe über 8 m]')
+    assert dlk['typen'] == ['DLK 23/12'] and dlk['optional'] and dlk['bedingung'] == 'Rettungshöhe über 8 m'
+
+
+def test_einsatzbereiche_decken_alle_orte_ab():
+    assert {name for name, _, _ in engine.PLACES} == set(aao.EINSATZBEREICHE)
+    for zust, nachbar in aao.EINSATZBEREICHE.values():
+        assert zust != nachbar and {zust, nachbar} <= set(aao.LOESCHZUEGE)
+    assert aao.einsatzbereich('Kirchstraße 5') == ('LZ2', 'LZ1')
+    assert aao.einsatzbereich('Flurstraße') == ('LZ4', 'LZ6')
+
+
+# ------------------------------------------------------------------ Vererbung und Sonderfälle
+
+def test_stufen_bauen_aufeinander_auf():
+    assert aao.kette('B 3') == ['B 2', 'B 2 Y', 'B 3']
+    b2, b2y, b3 = pflicht('B 2'), pflicht('B 2 Y'), pflicht('B 3')
+    assert enthaelt(b3, b2y) and enthaelt(b2y, b2) and sum(b3.values()) > sum(b2y.values()) > sum(b2.values())
+    assert enthaelt(pflicht('TH 3'), pflicht('TH Y')) and enthaelt(pflicht('TH Y'), pflicht('TH 2'))
+    assert enthaelt(pflicht('ABC 3'), pflicht('ABC 2')) and enthaelt(pflicht('MANV 2'), pflicht('MANV 1'))
+    assert enthaelt(pflicht('VEG 3'), pflicht('VEG 2'))
+
+
+def test_zusaetzlich_heisst_mehr_fahrzeuge_derselben_einheit():
+    # B 2: LZ 1 1x HLF 20, B 2 Y zusätzlich 1x HLF 20 → 2x HLF 20 aus LZ 1.
+    assert pflicht('B 2')[('LZ1', 'hlf20')] == 1
+    assert pflicht('B 2 Y')[('LZ1', 'hlf20')] == 2
+
+
+def test_lz2_schickt_bei_b1_ein_mlf():
+    v = aao.vorschlag('B 1', FLOTTE, ort='Kirchstraße')  # Einsatzbereich LZ 2
+    assert v['zustaendig'] == 'LZ2'
+    assert [(x['einheit'], x['typ'], x['status']) for x in v['fahrzeuge']] == [('LZ2', 'MLF', 'neu')]
+    v = aao.vorschlag('B 1', FLOTTE, ort='Flurstraße')  # Einsatzbereich LZ 4
+    assert [(x['einheit'], x['typ']) for x in v['fahrzeuge']] == [('LZ4', 'HLF 10')]
+
+
+def test_wasserversorgung_ab_b2():
+    for stichwort in ('B 2', 'B 2 Y', 'B 3', 'B 4'):
+        assert any(e == 'LZ2' for e, _ in pflicht(stichwort)), stichwort
+    assert not any(e == 'LZ2' for e, _ in pflicht('B 1'))
+
+
+def test_besondere_regel_ergaenzt_fehlende_wasserversorgung(monkeypatch):
+    b2 = dict(aao.STICHWORTE['B 2'], alarm='zuständig: 1 HLF/LF/TLF')
+    monkeypatch.setitem(aao.STICHWORTE, 'B 2', b2)
+    aao.regeln.cache_clear()
+    try:
+        regel = [r for r in aao.regeln('B 2') if r['einheit'] == 'LZ2']
+        assert regel and regel[0]['quelle'] == 'Wasserversorgung'
+    finally:
+        aao.regeln.cache_clear()
+
+
+@pytest.mark.parametrize('stichwort', ['B 2 Y', 'TH Y', 'VEG 2', 'ABC 2', 'B 3', 'TH 3', 'VEG 3', 'ABC 3'])
+def test_elw1_aus_dem_ftz_ab_b2y(stichwort):
+    assert pflicht(stichwort)[('FTZ', 'elw1')] >= 1
+
+
+@pytest.mark.parametrize('stichwort, elw2', [('B 3', 1), ('TH 3', 1), ('B 4', 1), ('B 2 Y', 0), ('TH Y', 0)])
+def test_elw2_ab_b3_und_th3(stichwort, elw2):
+    assert min(pflicht(stichwort)[('FTZ', 'elw2')], 1) == elw2
+
+
+@pytest.mark.parametrize('stichwort', ['B 3', 'VEG 3', 'TH 3', 'ABC 3', 'MANV 2'])
+def test_kreisbrandmeister_und_presse_ab_b3(stichwort):
+    assert pflicht(stichwort)[('FTZ', 'kdowkbm')] == 1
+    assert aao.PRESSE in aao.meldungen(stichwort)
+    assert aao.PRESSE not in aao.meldungen('B 2 Y')
+
+
+def test_rettungsdienst_und_polizei_sind_virtuell():
+    assert aao.meldungen('B 2 Y') == ['Rettungsdienst', 'Polizei']
+    assert 'Bahnbetreiber' in aao.meldungen('TH Bahn')
+    typen = {x['typ'] for x in aao.vorschlag('B 2 Y', FLOTTE, ort='Schulstraße')['fahrzeuge']}
+    assert not typen & {'Rettungsdienst', 'Polizei'}
+
+
+def test_abrollbehaelter_nur_mit_wlf():
+    v = aao.vorschlag('B Schiene', FLOTTE, ort='Schulstraße')
+    lz4 = [x['typ'] for x in v['fahrzeuge'] if x['einheit'] == 'LZ4']
+    assert 'AB Schiene' in lz4 and 'WLF' in lz4
+
+
+def test_optionale_fahrzeuge_sind_markiert():
+    v = aao.vorschlag('BMA', FLOTTE, ort='Schulstraße')
+    optional = {x['typ'] for x in v['fahrzeuge'] if x['optional']}
+    assert optional == {'DLK 23/12', 'ELW 1'}
+
+
+def test_ersatz_mit_hinweis_wenn_fahrzeug_belegt():
+    busy = {x['id'] for x in FLOTTE if x['einheit'] == 'LZ3' and x['typ'] == 'DLK 23/12'}
+    v = aao.vorschlag('B 2 Y', FLOTTE, ort='Schulstraße', frei=lambda x: x['id'] not in busy)
+    ersatz = [x for x in v['fahrzeuge'] if x['status'] == 'ersatz' and x['typ'] == 'DLK 23/12']
+    # LZ 1 hat zwei DLK, beide schon eingeplant → die DLK von LZ 3 fehlt.
+    assert not ersatz and any(f['regel'] == 'LZ 3: DLK 23/12' and f['hinweis'] == 'nicht frei' for f in v['fehlt'])
+    busy = {x['id'] for x in FLOTTE if x['einheit'] == 'LZ4' and x['typ'] == 'HLF 10'}
+    v = aao.vorschlag('B 1', FLOTTE, ort='Flurstraße', frei=lambda x: x['id'] not in busy)
+    (x,) = v['fahrzeuge']
+    assert x['status'] == 'ersatz' and x['einheit'] == 'LZ6' and 'nicht frei' in x['hinweis']  # Nachbar-LZ
+
+
+def test_ersatz_nimmt_spaeteren_plaetzen_nichts_weg():
+    busy = {'LZ1-hlf20-1'}
+    v = aao.vorschlag('B 3', FLOTTE, ort='Schulstraße', frei=lambda x: x['id'] not in busy)
+    eigene = {(x['einheit'], x['status']) for x in v['fahrzeuge'] if x['typ'] == 'HLF 20' and x['regel'] != 'zusätzlich'
+              and x['regel'].startswith(('LZ 3', 'LZ 6'))}
+    assert eigene == {('LZ3', 'neu'), ('LZ6', 'neu')}
+
+
+def test_hochstufen_schlaegt_nur_die_differenz_vor():
+    b2 = aao.vorschlag('B 2', FLOTTE, ort='Schulstraße')
+    ids = [x['id'] for x in b2['fahrzeuge']]
+    b3 = aao.vorschlag('B 3', FLOTTE, ort='Schulstraße', bereits=ids, frei=lambda x: x['id'] not in ids)
+    assert {x['id'] for x in b3['fahrzeuge'] if x['status'] == 'alarmiert'} == set(ids)
+    neu = [x for x in b3['fahrzeuge'] if x['status'] != 'alarmiert']
+    assert not {x['id'] for x in neu} & set(ids)
+    assert len(neu) == sum(pflicht('B 3').values()) - len(ids)
+
+
+# ------------------------------------------------------------------ Alte Stichworte
+
+@pytest.mark.parametrize('alt, neu', [
+    ('F1 · Kleinbrand', 'B 1'), ('F2 · Wohnungsbrand', 'B 2'), ('F3 · Dachstuhlbrand', 'B 3'),
+    ('TH1 · Ölspur', 'TH 1'), ('TH2 · Verkehrsunfall', 'TH 2'), ('BMA · Brandmeldeanlage', 'BMA'),
+    ('ABC1 · Gasgeruch', 'ABC 1'), ('TH · Wasserschaden', 'TH Wasser'), ('F1', 'B 1'), ('B 2 Y', 'B 2 Y'),
+    ('b2y · klein geschrieben', 'B 2 Y'), ('Übung', None),
+])
+def test_alte_stichworte_werden_abgebildet(alt, neu):
+    assert aao.stichwort_aus_titel(alt) == neu
+
+
+def test_titel_alter_einsaetze_werden_umgeschrieben():
+    assert aao.migriere_titel('F2 · Wohnungsbrand') == 'B 2 · Wohnungsbrand'
+    assert aao.migriere_titel('TH1 · Ölspur') == 'TH 1 · Ölspur'
+    assert aao.migriere_titel('F1') == 'B 1 · Kleinbrand'
+    assert aao.migriere_titel('Übung Feuerwehrfest') == 'Übung Feuerwehrfest'
+
+
+def test_gespeicherter_raum_bekommt_neue_stichworte():
+    r = engine.new_room('ALT')
+    r['incidents'].append({**engine.new_incident('x', 'Marktplatz', [.41, .65], 'Anna', NOW),
+                           'title': 'F2 · Wohnungsbrand', 'stichwort': 'F2'})
+    persistence.rooms.rooms['ALT'] = r
+    try:
+        text = persistence.dumps(NOW)
+    finally:
+        del persistence.rooms.rooms['ALT']
+    loaded, _ = persistence.parse(text, NOW + 5)
+    inc = loaded['ALT']['incidents'][0]
+    assert (inc['title'], inc['stichwort']) == ('B 2 · Wohnungsbrand', 'B 2')
+    assert json.dumps(loaded['ALT'])  # bleibt JSON-speicherbar
+
+
+# ------------------------------------------------------------------ Spiellogik mit der echten Flotte (game/flotte.py)
+
+def join(r, account, name, now=NOW):
+    return engine.handle(r, {'action': 'join'}, account, name, False, now)['id']
+
+
+def act(r, pid, account, action, now=NOW, **data):
+    return engine.handle(r, {'action': action, 'id': pid, **data}, account, 'x', False, now)
+
+
+def aao_raum():
+    """Raum mit der echten Flotte; Anna besetzt die Leitstelle (die KI-Leitstelle ruht dann)."""
+    r = engine.new_room('AAO', seed=1)
+    r['weather_mode'] = 'manual'
+    ls = join(r, 1, 'Anna')
+    act(r, ls, 1, 'take_ls')
+    return r, ls
+
+
+def vorschlag(r, ls, stichwort, ort='Flurstraße', **data):
+    return act(r, ls, 1, 'aao', stichwort=stichwort, address=ort, **data)['vorschlag']
+
+
+def pflicht_ids(v):
+    return [x['id'] for x in v['fahrzeuge'] if not x['optional'] and x['status'] != 'alarmiert']
+
+
+def anlegen(r, ls, stichwort, ort='Flurstraße', meldebild='Test'):
+    v = vorschlag(r, ls, stichwort, ort, title=meldebild)
+    ids = pflicht_ids(v)
+    act(r, ls, 1, 'incident', title=f'{stichwort} · {meldebild}', address=ort, vehicles=ids)
+    return r['incidents'][-1], ids, v
+
+
+@pytest.mark.parametrize('stichwort', ['B 1', 'B 2 Y', 'B 3', 'TH 2'])
+def test_leitstelle_legt_an_und_alarmiert_mit_einem_klick(stichwort):
+    r, ls = aao_raum()
+    inc, ids, v = anlegen(r, ls, stichwort)
+    assert inc['stichwort'] == stichwort
+    assert set(ids) <= set(inc['assigned'])  # dazu evtl. mitgekoppelte Zugfahrzeuge
+    assert all(r['vehicles'][i]['incident'] == inc['id'] for i in ids)
+    assert engine.needed_vehicles(inc) == len(ids) + sum(1 for f in v['fehlt'] if not f['optional'])
+    assert any(x['message'].startswith(f'Alarm {stichwort} · Test, Flurstraße – ') for x in r['radio'])
+
+
+def test_lz2_schickt_bei_b1_ein_mlf_auch_in_der_spiellogik():
+    r, ls = aao_raum()
+    v = vorschlag(r, ls, 'B 1', 'Kirchstraße')
+    assert [(x['einheit'], x['typ']) for x in v['fahrzeuge']] == [('LZ2', 'MLF')]
+
+
+def test_rettungsdienst_faehrt_bei_menschenleben_mit_statt_funkmeldung():
+    r, ls = aao_raum()
+    inc, ids, v = anlegen(r, ls, 'B 2 Y', meldebild='Wohnungsbrand, Kind vermisst')
+    rd = [x['typ'] for x in v['fahrzeuge'] if x['einheit'] == 'RD']
+    assert sorted(rd) == ['NEF', 'RTW', 'RTW']  # Einsatzart Gebäudebrand MiG: 2 RTW + NEF
+    assert v['meldungen'] == ['Polizei'] and 'Rettungsdienst' not in v['meldungen']
+    assert {'RD-NEF-1'} <= set(inc['assigned'])
+    assert r['radio'][-1]['message'].endswith('über die Leitstelle verständigt – Polizei.')
+
+
+def test_manv_alarmiert_den_ganzen_rettungsdienst():
+    r, ls = aao_raum()
+    v = vorschlag(r, ls, 'MANV 1')
+    assert sorted(x['id'] for x in v['fahrzeuge'] if x['einheit'] == 'RD') == [
+        'RD-NEF-1', 'RD-RTW-1', 'RD-RTW-2', 'RD-RTW-3']
+
+
+def test_ohne_freien_rtw_bleibt_er_als_fehlend_stehen():
+    r, ls = aao_raum()
+    for vid in ('RD-RTW-1', 'RD-RTW-2', 'RD-RTW-3', 'RD-NEF-1'):
+        r['vehicles'][vid]['status'] = 6
+    v = vorschlag(r, ls, 'B 2 Y')
+    assert [f['regel'] for f in v['fehlt'] if f['regel'].startswith('Rettungsdienst')] == [
+        'Rettungsdienst: RTW', 'Rettungsdienst: RTW', 'Rettungsdienst: NEF']
+
+
+def test_nur_ein_elw_je_einsatz_elw2_bevorzugt():
+    r, ls = aao_raum()
+    v = vorschlag(r, ls, 'B 3')
+    elw = [x for x in v['fahrzeuge'] if x['typ'] in ('ELW 1', 'ELW 2')]
+    assert len(elw) >= 3
+    assert [x['typ'] for x in elw if not x['optional']] == ['ELW 2']
+    assert all('nur ein ELW' in x['bedingung'] for x in elw if x['optional'])
+    inc, ids, _ = anlegen(r, ls, 'B 3')
+    assert engine.leader(r, inc)['kind'] == 'ELW 2'
+
+
+def test_hochstufen_alarmiert_nur_die_differenz():
+    r, ls = aao_raum()
+    inc, ids, _ = anlegen(r, ls, 'B 2')
+    vorher = list(inc['assigned'])
+    v = act(r, ls, 1, 'aao', incident=inc['id'], stichwort='B 3')['vorschlag']
+    neu = pflicht_ids(v)
+    assert neu and not set(neu) & set(vorher)
+    act(r, ls, 1, 'stufe', incident=inc['id'], stichwort='B 3', vehicles=neu)
+    assert inc['title'] == 'B 3 · Test' and inc['stichwort'] == 'B 3'
+    assert inc['assigned'][:len(vorher)] == vorher and set(neu) <= set(inc['assigned'])
+    assert any('hochgestuft B 2 → B 3' in x['message'] for x in r['radio'])
+    # Schon vorhandener ELW 1 bleibt Einsatzleitung, der ELW 2 aus B 3 ist nur noch „bei Bedarf“.
+    assert all(x['optional'] for x in v['fahrzeuge'] if x['typ'] == 'ELW 2')
+    v = act(r, ls, 1, 'aao', incident=inc['id'], stichwort='B 3')['vorschlag']
+    assert pflicht_ids(v) == []
+
+
+def test_standard_meldebild_wechselt_beim_hochstufen_mit():
+    r, ls = aao_raum()
+    act(r, ls, 1, 'incident', title='B 1', address='Marktplatz', vehicles=[])
+    inc = r['incidents'][-1]
+    assert inc['title'] == 'B 1 · Kleinbrand'
+    act(r, ls, 1, 'stufe', incident=inc['id'], stichwort='B 2', vehicles=[])
+    assert inc['title'] == 'B 2 · Mittelbrand' and inc['kind'] == 'gebaeude'
+
+
+def test_herabstufen_alarmiert_nichts():
+    r, ls = aao_raum()
+    inc, ids, _ = anlegen(r, ls, 'B 2')
+    vorher = list(inc['assigned'])
+    act(r, ls, 1, 'stufe', incident=inc['id'], stichwort='B 1', vehicles=[])
+    assert inc['stichwort'] == 'B 1' and inc['assigned'] == vorher
+    assert any('herabgestuft B 2 → B 1' in x['message'] for x in r['radio'])
+
+
+def test_vorschlag_nur_fuer_die_leitstelle():
+    r, ls = aao_raum()
+    gf = join(r, 2, 'Ben')
+    with pytest.raises(ValueError, match='Nur die besetzte Leitstelle'):
+        act(r, gf, 2, 'aao', stichwort='B 1', address='Marktplatz')
+    with pytest.raises(ValueError, match='Stichwort aus der AAO'):
+        act(r, ls, 1, 'aao', stichwort='F9', address='Marktplatz')
+
+
+def test_vorschlag_veraendert_den_raum_nicht():
+    r, ls = aao_raum()
+    rev = r['rev']
+    vorschlag(r, ls, 'B 3', 'Marktplatz')
+    assert r['rev'] == rev and r['incidents'] == []
+
+
+def test_spielerfahrzeug_wird_bevorzugt():
+    r, ls = aao_raum()
+    gf = join(r, 2, 'Ben')
+    act(r, gf, 2, 'claim', vehicle='LZ1-HLF20-2')
+    v = vorschlag(r, ls, 'B 2', 'Schulstraße')
+    lz1 = [x['id'] for x in v['fahrzeuge'] if x['einheit'] == 'LZ1' and x['typ'] == 'HLF 20']
+    assert lz1 == ['LZ1-HLF20-2']
+
+
+def test_leitstelle_darf_aao_mit_ki_besatzung_alarmieren_im_mehrspieler():
+    r, ls = aao_raum()
+    gf = join(r, 2, 'Ben')
+    act(r, gf, 2, 'claim', vehicle='LZ5-TLF3000-1')  # freies Spielerfahrzeug, nicht in der AAO
+    inc, ids, _ = anlegen(r, ls, 'B 2', 'Schulstraße')
+    assert set(ids) <= set(inc['assigned']) and all(not r['vehicles'][i]['owner'] for i in ids)
+
+
+def test_abrollbehaelter_faehrt_mit_dem_geplanten_wlf():
+    r, ls = aao_raum()
+    inc, ids, v = anlegen(r, ls, 'B Schiene')
+    ab, wlf = r['vehicles']['LZ4-AB-Schiene-1'], r['vehicles']['LZ4-WLF-1']
+    assert {'LZ4-AB-Schiene-1', 'LZ4-WLF-1'} <= set(ids)
+    assert wlf['towing'] == ab['id'] and ab['towed_by'] == wlf['id']
+    assert [vid for vid in inc['assigned'] if r['vehicles'][vid]['kind'] == 'WLF'] == ['LZ4-WLF-1']
+
+
+def test_anhaenger_nimmt_das_hlf_aus_der_auswahl():
+    r, ls = aao_raum()
+    inc, ids, v = anlegen(r, ls, 'TH Tier', meldebild='Katze auf Baum')
+    hlf = next(x['id'] for x in v['fahrzeuge'] if x['typ'] == 'HLF 20')
+    assert r['vehicles'][hlf]['towing'] == 'LZ1-AnhTierrettung-1'
+    assert [vid for vid in inc['assigned'] if r['vehicles'][vid]['kind'] == 'HLF 20'] == [hlf]
+
+
+# ------------------------------------------------------------------ Einsatzkatalog (#53) und AAO
+
+def test_katalog_stichworte_sind_aao_stichworte():
+    for kind, entry in einsaetze.KATALOG.items():
+        stichwort = aao.stichwort_aus_titel(entry[0])
+        if entry[1] == 'rd':
+            assert stichwort is None, kind  # reine Rettungsdienst-Einsätze: Feuerwehr nicht beteiligt
+        else:
+            assert stichwort in aao.STICHWORTE, kind
+
+
+@pytest.mark.parametrize('title, kind', [
+    ('B 2 Y · Gebäudebrand MiG (Menschenleben in Gefahr)', 'gebaeude_mig'), ('B 2 Y · Kellerbrand', 'gebaeude_mig'),
+    ('B 2 · Küchenbrand', 'gebaeude'), ('B 2 · Fahrzeugbrand', 'fahrzeugbrand'), ('B 1 · Mülltonnenbrand', 'muell'),
+    ('TH 1 · VU mit Patient', 'vu'), ('TH 1 · VU ohne Patient', 'vu_ohne'), ('TH 2 · Person eingeklemmt', 'vu_p'),
+    ('TH 2 · Gebäudeschaden', 'vu_p'), ('TH Tier · Katze auf Baum', 'tier'), ('VEG 2 · Waldbrand', 'wald'),
+    ('B 3 · Lagerhalle brennt', 'gewerbe'), ('MANV 1 · Busunfall', 'manv'), ('BMA · ausgelöst', 'bma'),
+    ('RD · Sturzverletzung', 'rd_sturz'),
+])
+def test_einsatzart_zu_aao_titeln(title, kind):
+    assert einsaetze.einordnen(title) == kind
+
+
+@pytest.mark.parametrize('alt, neu', [
+    ('F2 · Gebäudebrand MiG (Menschenleben in Gefahr)', 'B 2 Y · Gebäudebrand MiG (Menschenleben in Gefahr)'),
+    ('VU · mit Patient', 'TH 1 · VU mit Patient'), ('VU · ohne Patient', 'TH 1 · VU ohne Patient'),
+    ('VU · P-Klemmt (Person eingeklemmt)', 'TH 2 · VU P-Klemmt (Person eingeklemmt)'),
+    ('F · Rauchmelder (Fehlalarm)', 'B 1 · Heimrauchmelder'), ('TH · Wasserschaden', 'TH Wasser · Wasserschaden'),
+    ('RD · Internistischer Notfall', 'RD · Internistischer Notfall'),
+])
+def test_stichworte_aus_version_5_werden_umgeschrieben(alt, neu):
+    inc = engine.new_incident(alt, 'Marktplatz', [.41, .65], 'Test', NOW)
+    assert inc['title'] == neu and inc['kind'] == einsaetze.ALTE_TITEL.get(alt, inc['kind'])
+
+
+# ------------------------------------------------------------------ KI-Leitstelle
+
+def test_ki_alarmiert_allein_nach_aao():
+    r = engine.new_room('KI', seed=3)
+    r['weather_mode'] = 'manual'
+    join(r, 1, 'Anna')
+    r['ai_last'] = NOW
+    inc = engine.new_incident('B 2 · Wohnungsbrand', 'Flurstraße', engine.locate('Flurstraße'), 'Test', NOW)
+    r['incidents'].append(inc)
+    expected = pflicht_ids(engine.aao_vorschlag(r, inc, 'B 2', 'Flurstraße'))
+    engine.run_ai(r, NOW)
+    assert set(expected) <= set(inc['assigned'])
+    engine.run_ai(r, NOW + 30)  # nichts doppelt
+    assert len(inc['assigned']) == len(set(inc['assigned']))
+    assert sum(1 for x in r['radio'] if x['message'].startswith('Alarm B 2 · Wohnungsbrand')) == 1
+
+
+def test_ki_rd_einsatz_bleibt_beim_bedarf_der_einsatzart():
+    r = engine.new_room('KI', seed=3)
+    join(r, 1, 'Anna')
+    r['ai_last'] = NOW
+    inc = engine.new_incident('RD · Sturzverletzung', 'Flurstraße', engine.locate('Flurstraße'), 'Test', NOW)
+    r['incidents'].append(inc)
+    engine.run_ai(r, NOW)
+    assert [engine.rolle(r['vehicles'][vid]) for vid in inc['assigned']] == ['rtw']
+
+
+def ki_stichworte(n, seed=5):
+    r = engine.new_room('KI', seed=seed)
+    result = []
+    for _ in range(n):
+        r['incidents'] = []
+        engine._ai_new_incident(r, NOW)
+        inc = r['incidents'][0]
+        result.append((inc['stichwort'], inc['address']))
+    return result
+
+
+def test_ki_stichworte_sind_gewichtet_und_reproduzierbar():
+    sample = ki_stichworte(3000)
+    assert sample == ki_stichworte(3000)
+    feuerwehr = [s for s, _ in sample if s]  # ohne reine RD-Einsätze
+    counts = Counter(feuerwehr)
+    assert all(s in aao.STICHWORTE for s in counts)
+    haeufig = counts['B 1'] + counts['TH 1'] + counts['BMA']
+    assert haeufig > .5 * len(feuerwehr)
+    for selten in ('B 3', 'ABC 2', 'ABC 3', 'MANV 1', 'MANV 2', 'TH 3', 'VEG 3'):
+        assert counts[selten] < .02 * len(feuerwehr), selten
+    assert counts['B 1'] > counts['B 2'] > counts['B 3']
+
+
+def test_ki_stichworte_passen_zum_ort():
+    sample = ki_stichworte(3000)
+    veg = {ort for s, ort in sample if s and s.startswith('VEG')}
+    assert veg and all(set(aao.ORTE[o]) & {'feld', 'wald'} for o in veg)
+    assert not {s for s, _ in sample} & {'B Schiene', 'TH Bahn'}  # keine Bahnstrecke auf der Karte
