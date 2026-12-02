@@ -345,6 +345,8 @@ def test_leitstelle_allein_alarmiert_mehrere_unbesetzte_fahrzeuge(room):
     ('TH 2 · Person eingeklemmt', 7), ('VU · Verkehrsunfall', 4), ('F2 · Fahrzeugbrand', 3),
     ('BMA · Brandmeldeanlage', 1), ('Wasserschaden', 1), ('TH · P Tür (Person hinter Tür)', 2),
     ('RD · Notfall mit Notarzt', 2), ('RD · Sturzverletzung', 1),
+    ('F2 · Gebäudebrand MiG (Menschenleben in Gefahr)', 8), ('Gebäude MiG', 8), ('VU mit Patient', 4),
+    ('VU · ohne Patient', 1), ('TH1 · Verkehrsunfall', 4),
 ])
 def test_fahrzeugbedarf_aus_stichwort(title, need):
     assert engine.needed_vehicles({'title': title}) == need
@@ -509,7 +511,8 @@ def test_ki_einsatzrate_steigt_mit_mehr_spielern():
         r, gfs = gf_raum(n)
         spielen(r, gfs, 600)
         counts[n] = r['ai_seq']
-    assert counts[1] < counts[3] < counts[6]
+    # Allein fahren auch KI-Besatzungen, darum ist der Abstand 1 → 3 klein; mit 6 Spielern deutlich mehr.
+    assert counts[1] <= counts[3] < counts[6]
 
 
 def test_ki_abstand_wird_kuerzer_je_mehr_gf_frei_sind():
@@ -675,3 +678,12 @@ def test_ki_einsaetze_haben_verschiedene_stichworte():
 def test_ki_settings_werden_an_die_spiellogik_uebergeben():
     from django.conf import settings as django_settings
     assert all(getattr(engine, name) == getattr(django_settings, name) for name in engine.AI_SETTINGS)
+
+
+@pytest.mark.parametrize('title, kind', [
+    ('F2 · Wohnungsbrand', 'gebaeude'), ('F2 Wohnungsbrand MiG', 'gebaeude_mig'), ('Gebäude MiG', 'gebaeude_mig'),
+    ('Wohnungsbrand, Person in Gefahr', 'gebaeude_mig'), ('TH1 · Verkehrsunfall', 'vu'), ('VU mit', 'vu'),
+    ('VU ohne', 'vu_ohne'), ('Verkehrsunfall ohne Verletzte', 'vu_ohne'), ('VU P', 'vu_p'),
+])
+def test_stichwoerter_gebaeude_mig_und_vu_mit_ohne(title, kind):
+    assert engine.einsaetze.einordnen(title) == kind

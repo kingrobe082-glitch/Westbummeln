@@ -25,8 +25,13 @@ KATALOG = {
     'gas': ('ABC · Gasgeruch', 'th', KLEIN, '⚠️', {'fw': 1}, 1.8, 0, 1),
     'fahrzeugbrand': ('F2 · Fahrzeugbrand', 'brand', MITTEL, '🚗', {'fw': 3}, 1.0, 2, 2),
     'kamin': ('F2 · Kaminbrand', 'brand', MITTEL, '🏠', {'fw': 3}, 1.0, 2, 1),
-    'vu': ('VU · Verkehrsunfall', 'vu', MITTEL, '💥', {'fw': 3, 'rtw': 1}, 1.0, 0, 2),
+    # Verkehrsunfall: mit Patient (Rettungsdienst fährt mit) oder ohne Patient (nur Absichern, Betriebsstoffe)
+    'vu': ('VU · mit Patient', 'vu', MITTEL, '💥', {'fw': 3, 'rtw': 1}, 1.0, 0, 2),
+    'vu_ohne': ('VU · ohne Patient', 'vu', KLEIN, '🚗', {'fw': 1}, 1.8, 0, 2),
+    # Gebäudebrand; MiG = Menschenleben in Gefahr (mehr Rettungsdienst, mit Notarzt)
     'gebaeude': ('F2 · Gebäudebrand', 'brand', GROSS, '🏢', {'fw': 4, 'dlk': 1, 'rtw': 1}, 0.55, 3, 1),
+    'gebaeude_mig': ('F2 · Gebäudebrand MiG (Menschenleben in Gefahr)', 'brand', GROSS, '🆘',
+                     {'fw': 4, 'dlk': 1, 'rtw': 2, 'nef': 1}, 0.5, 3, 1),
     'dachstuhl': ('F3 · Dachstuhlbrand', 'brand', GROSS, '🏚️', {'fw': 4, 'dlk': 1, 'rtw': 1}, 0.5, 3, 1),
     'vu_p': ('VU · P-Klemmt (Person eingeklemmt)', 'vu', GROSS, '🚑', {'fw': 4, 'rtw': 2, 'nef': 1}, 0.6, 0, 1),
     'rd_int': ('RD · Internistischer Notfall', 'rd', KLEIN, '❤️', {'rtw': 1}, 2.0, 0, 3),
@@ -40,7 +45,9 @@ ROLLEN_NAME = {'fw': 'Löschfahrzeug', 'dlk': 'DLK', 'rtw': 'RTW', 'nef': 'NEF'}
 # Eigene Stichwörter: erstes passendes Muster gewinnt (Reihenfolge wichtig, Spezielles zuerst).
 REGELN = [
     (r'p[\s-]*klemm|eingeklemmt|\bvu\W*p\b', 'vu_p'),
+    (r'(\bvu\b|verkehrsunfall|unfall).*\bohne\b|\bohne\b.*(\bvu\b|verkehrsunfall|unfall)|sachschaden', 'vu_ohne'),
     (r'\bvu\b|verkehrsunfall|unfall', 'vu'),
+    (r'\bmig\b|menschenleben|person(en)? in gefahr|eingeschlossen|vermisst', 'gebaeude_mig'),
     (r'\bbma\b|brandmelde', 'bma'),
     (r'rauchmelder|heimrauch', 'rauchmelder'),
     (r'wasser|rohrbruch', 'wasser'),
