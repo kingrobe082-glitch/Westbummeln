@@ -38,9 +38,16 @@ FLEET = [
     {'id': f'WB-{unit}-{kind}', 'call': f'Rettung WB {unit} {kind}', 'unit': unit, 'kind': kind, 'seats': 2,
      'base': BASE[unit], 'org': 'rd'}
     for unit, kind in ((1, 'RTW'), (4, 'RTW'), (5, 'RTW'), (2, 'NEF'))
+] + [
+    # Einsatzleitwagen: ein Spieler übernimmt damit EINEN Einsatz, die Gesamteinsatzleitung und die
+    # Kommunikation mit der Leitstelle (siehe _elw_take, _speak). Die KI alarmiert ELW nicht.
+    {'id': 'WB-2-ELW1', 'call': 'Florian WB 2 ELW 1', 'unit': 2, 'kind': 'ELW 1', 'seats': 3,
+     'base': BASE[2], 'org': 'fw'},
+    {'id': 'WB-4-ELW2', 'call': 'Florian WB 4 ELW 2', 'unit': 4, 'kind': 'ELW 2', 'seats': 5,
+     'base': BASE[4], 'org': 'fw'},
 ]
-# Rolle eines Fahrzeugs für den Einsatzbedarf (game.einsaetze): Löschfahrzeug, Drehleiter, RTW, NEF.
-ROLLE = {'HLF': 'fw', 'LF': 'fw', 'DLK': 'dlk', 'RTW': 'rtw', 'NEF': 'nef'}
+# Rolle eines Fahrzeugs für den Einsatzbedarf (game.einsaetze): Löschfahrzeug, Drehleiter, RTW, NEF, ELW.
+ROLLE = {'HLF': 'fw', 'LF': 'fw', 'DLK': 'dlk', 'RTW': 'rtw', 'NEF': 'nef', 'ELW': 'elw'}
 # Straßenpositionen wurden anhand der vom Spieler gelieferten Karte bestimmt.
 PLACES = [
     ('Hauptstraße', .39, .53), ('Marktplatz', .41, .65), ('Schulstraße', .59, .38),
@@ -264,8 +271,25 @@ def ai_crew_block(r, inc):
     return ''
 
 
+def leader(r, inc):
+    """ELW, der die Gesamteinsatzleitung dieses Einsatzes hat (oder None)."""
+    v = r['vehicles'].get(inc.get('leitung') or '')
+    return v if v and v['incident'] == inc['id'] else None
+
+
+def _take_command(r, inc, v):
+    """ELW übernimmt sofort die Gesamteinsatzleitung und die Kommunikation mit der Leitstelle."""
+    inc['leitung'] = v['id']
+    sections = inc.setdefault('sections', default_sections())
+    sections['Hauptabschnitt']['leader'] = v['call']
+    emit(r, v['call'], f'Übernimmt die Gesamteinsatzleitung: {inc["title"]}, {inc["address"]}. '
+                       f'Kommunikation mit der Leitstelle über {v["call"]}.')
+
+
 def alarm(r, inc, v, now):
     """Fahrzeug zum Einsatz schicken (gemeinsam für Leitstelle und KI)."""
+    if rolle(v) == 'elw' and (other := leader(r, inc)) and other is not v:
+        raise ValueError(f'Einsatz hat bereits eine Einsatzleitung ({other["call"]})')
     if v['id'] not in inc['assigned']:
         inc['assigned'].append(v['id'])
     if massnahmen.ist_katalog(inc):
@@ -274,6 +298,8 @@ def alarm(r, inc, v, now):
     if not any(v['id'] in section['vehicles'] for section in sections.values()):
         sections['Hauptabschnitt']['vehicles'].append(v['id'])
     v['incident'] = inc['id']
+    if rolle(v) == 'elw':
+        _take_command(r, inc, v)
     if _manual(v):
         # Spielerfahrzeug: bleibt alarmiert auf der Wache, bis der GF Status 3 gibt (_status).
         v['alarmed_at'] = now
@@ -549,7 +575,7 @@ def update(r, now=None):
     # Sprechwunsch ohne Spieler in der Leitstelle: die KI-Leitstelle antwortet nach kurzer Zeit.
     if ai_dispatcher(r):
         for v in r['vehicles'].values():
-            if v.get('speak') and now - v['speak'] >= AI_SPEAK_DELAY:
+            if v.get('speak') and now - v['speak'] >= AI_SPEAK_DELAY and not _speaks_to_elw(r, v):
                 v.pop('speak')
                 v['speak_ok'] = now
                 emit(r, 'KI-Leitstelle', f'{v["call"]}: Sprechaufforderung (J) – bitte sprechen.')
@@ -933,15 +959,51 @@ def _status(r, pid, p, data, now, is_developer):
     emit(r, v['call'], f'Status {status} – {p["name"]}.')
 
 
+def _speaks_to_elw(r, v):
+    """ELW mit Spieler, der für dieses Fahrzeug die Kommunikation führt (nicht für den ELW selbst)."""
+    inc = next((i for i in r['incidents'] if i['id'] == v.get('incident') and not i['closed']), None)
+    elw = leader(r, inc) if inc else None
+    return elw if elw and elw is not v and elw['owner'] else None
+
+
+def _is_leader(r, p, inc):
+    """Spieler sitzt auf dem ELW, der diesen Einsatz leitet."""
+    elw = leader(r, inc)
+    return bool(elw and p.get('vehicle') == elw['id'] and elw['owner'] == p['id'])
+
+
 def _speak(r, pid, p, data, now, is_developer):
-    """Leitstelle beantwortet einen Sprechwunsch (Status 5) mit Sprechaufforderung (J)."""
-    _require_dispatcher(r, pid)
+    """Sprechaufforderung (J) auf einen Sprechwunsch (Status 5).
+
+    Führt ein ELW die Gesamteinsatzleitung, sprechen die Fahrzeuge seines Einsatzes mit ihm, und er
+    beantwortet ihre Sprechwünsche. Die Leitstelle beantwortet alle übrigen (auch den des ELW)."""
     v = r['vehicles'].get(str(data.get('vehicle', '')))
     if not v or not v.get('speak'):
         raise ValueError('Kein Sprechwunsch von diesem Fahrzeug')
+    elw = _speaks_to_elw(r, v)
+    if elw:
+        if p.get('vehicle') != elw['id']:
+            raise ValueError(f'Kommunikation läuft über die Einsatzleitung ({elw["call"]})')
+        author = elw['call']
+    else:
+        _require_dispatcher(r, pid)
+        author = 'Leitstelle'
     v.pop('speak', None)
     v['speak_ok'] = now
-    emit(r, 'Leitstelle', f'{v["call"]}: Sprechaufforderung (J) – bitte sprechen.')
+    emit(r, author, f'{v["call"]}: Sprechaufforderung (J) – bitte sprechen.')
+
+
+def _elw_take(r, pid, p, data, now, is_developer):
+    """GF auf einem ELW übernimmt einen offenen Einsatz – immer nur einen."""
+    if p['role'] != 'gf' or not p['vehicle']:
+        raise ValueError('Zuerst einen ELW übernehmen')
+    v = r['vehicles'][p['vehicle']]
+    if rolle(v) != 'elw':
+        raise ValueError('Nur ein ELW kann die Einsatzleitung übernehmen')
+    if not _free(v):
+        raise ValueError('Der ELW leitet bereits einen Einsatz – erst nach dessen Ende ein neuer')
+    inc = _open_incident(r, data)
+    alarm(r, inc, v, now)
 
 
 def _incident(r, pid, p, data, now, is_developer):
@@ -955,6 +1017,12 @@ def _incident(r, pid, p, data, now, is_developer):
         raise ValueError('An dieser Stelle liegt eine Feuerwache oder ein Gerätehaus – anderen Einsatzort wählen')
     r['incidents'].append(new_incident(title, address, pos, p['name'], now))
     emit(r, 'Leitstelle', f'Neuer Einsatz: {title} – {address}.')
+
+
+def _require_command(r, pid, p, inc, message):
+    """Leitstelle oder der ELW, der diesen Einsatz leitet."""
+    if r['dispatcher'] != pid and not _is_leader(r, p, inc):
+        raise ValueError(message)
 
 
 def _dispatch(r, pid, p, data, now, is_developer):
@@ -972,8 +1040,8 @@ def _dispatch(r, pid, p, data, now, is_developer):
 
 
 def _section_add(r, pid, p, data, now, is_developer):
-    _require_dispatcher(r, pid, 'Nur die Leitstelle kann Einsatzabschnitte anlegen')
     inc = _open_incident(r, data)
+    _require_command(r, pid, p, inc, 'Nur die Leitstelle oder die Einsatzleitung (ELW) kann Einsatzabschnitte anlegen')
     name = str(data.get('section', '')).strip()[:35]
     if not name:
         raise ValueError('Abschnittsname fehlt')
@@ -985,8 +1053,8 @@ def _section_add(r, pid, p, data, now, is_developer):
 
 
 def _section_assign(r, pid, p, data, now, is_developer):
-    _require_dispatcher(r, pid, 'Nur die Leitstelle kann Fahrzeuge zuweisen')
     inc = _open_incident(r, data)
+    _require_command(r, pid, p, inc, 'Nur die Leitstelle oder die Einsatzleitung (ELW) kann Fahrzeuge zuweisen')
     vid = str(data.get('vehicle', ''))
     name = str(data.get('section', ''))
     sections = inc.setdefault('sections', default_sections())
@@ -1000,8 +1068,8 @@ def _section_assign(r, pid, p, data, now, is_developer):
 
 
 def _section_leader(r, pid, p, data, now, is_developer):
-    _require_dispatcher(r, pid, 'Nur die Leitstelle darf Abschnittsleiter bestimmen')
     inc = _open_incident(r, data)
+    _require_command(r, pid, p, inc, 'Nur die Leitstelle oder die Einsatzleitung (ELW) darf Abschnittsleiter bestimmen')
     sections = inc.setdefault('sections', default_sections())
     name = str(data.get('section', ''))
     leader = str(data.get('leader', ''))
@@ -1089,6 +1157,7 @@ ACTIONS = {
     'release': _release,
     'status': _status,
     'speak': _speak,
+    'elw_take': _elw_take,
     'incident': _incident,
     'dispatch': _dispatch,
     'section_add': _section_add,
