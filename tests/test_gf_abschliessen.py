@@ -108,7 +108,7 @@ def test_einziger_gf_schliesst_ab_einsatz_ist_abgearbeitet(room, einsatz):
     assert engine.released(room, v)
     assert radio(room)[-2:] == [
         ('Florian Westbummeln 2 MLF-2', 'Maßnahmen abgeschlossen, Einsatzstelle übergeben.'),
-        ('Leitstelle', 'Einsatz F1 · Kleinbrand abgearbeitet – Einsatzstelle frei, Fahrzeuge melden Rückfahrt.'),
+        ('Leitstelle', 'Einsatz B 1 · Kleinbrand abgearbeitet – Einsatzstelle frei, Fahrzeuge melden Rückfahrt.'),
     ]
     with pytest.raises(ValueError, match='Einsatz nicht verfügbar'):
         act(room, ben, 2, 'complete', now=now, incident=inc['id'])
@@ -189,10 +189,10 @@ def test_abschliessen_nur_fuer_eigenes_fahrzeug_am_einsatz(room, einsatz):
 
 
 def test_katalog_einsatz_wird_ueber_massnahmen_abgeschlossen(room, einsatz):
-    """Einsätze mit Maßnahmenkatalog (inc['stichwort']) haben eigene Abschlussregeln."""
+    """Einsätze mit Maßnahmenkatalog (Zustand in inc['mn']) haben eigene Abschlussregeln."""
     ls, ben, inc, now = einsatz
     now = work_until(room, inc, engine.COMPLETE_MIN, now)
-    inc['stichwort'] = 'F1'
+    inc['mn'] = {'katalog': 'B 1'}
     with pytest.raises(ValueError, match='über die Maßnahmen im Panel abschließen'):
         act(room, ben, 2, 'complete', now=now, incident=inc['id'])
     assert not inc['closed']
@@ -242,7 +242,7 @@ def test_status_1_an_der_einsatzstelle_heisst_rueckfahrt(room, einsatz):
     act(room, ls, 1, 'close', now=now + 2, incident=inc['id'])
     v = room['vehicles']['LZ2-MLF-2']
     assert v['phase'] == 'vorort'
-    assert radio(room)[-1] == ('Leitstelle', 'Einsatz F1 · Kleinbrand beendet – Einsatzstelle frei, '
+    assert radio(room)[-1] == ('Leitstelle', 'Einsatz B 1 · Kleinbrand beendet – Einsatzstelle frei, '
                                              'Fahrzeuge melden Rückfahrt.')
     act(room, ben, 2, 'status', now=now + 4, status=1)
     assert (v['phase'], v['status']) == ('rueckfahrt', 1)
@@ -258,7 +258,7 @@ def test_leitstelle_beendet_waehrend_anfahrt_faehrt_sofort_heim(room):
     gf_status(room, 'LZ2-MLF-2', 3)
     act(room, ls, 1, 'close', now=NOW + 2, incident=inc['id'])
     assert room['vehicles']['LZ2-MLF-2']['phase'] == 'rueckfahrt'
-    assert radio(room)[-1] == ('Leitstelle', 'Einsatz F1 · Kleinbrand beendet – Rückfahrt eingeleitet.')
+    assert radio(room)[-1] == ('Leitstelle', 'Einsatz B 1 · Kleinbrand beendet – Rückfahrt eingeleitet.')
 
 
 def test_wartendes_fahrzeug_faehrt_nach_frist_selbst(room, einsatz):

@@ -233,8 +233,8 @@ def test_ki_alarmiert_naechstes_loeschfahrzeug(room):
     room['incidents'].append(engine.new_incident('F1 · Kleinbrand', 'Werkstraße', engine.locate('Werkstraße'),
                                                  'Test', NOW))
     engine.run_ai(room, NOW)
-    vid = room['incidents'][0]['assigned'][0]
-    assert vid == 'GH5-LF10-1'  # das Gerätehaus Industrie liegt an der Werkstraße
+    # Nach AAO (B 1) rückt der zuständige LZ aus: Werkstraße gehört zu LZ 3 (game/aao.py EINSATZBEREICHE).
+    assert room['incidents'][0]['assigned'] == ['LZ3-HLF20-1']
     assert room['players'][gf]['vehicle'] is None
 
 
@@ -362,6 +362,9 @@ def test_ki_schickt_drehleiter_und_rettungsdienst_der_flotte(room):
     for t in range(0, 60, 4):
         engine.run_ai(room, NOW + t)
     roles = [engine.rolle(room['vehicles'][vid]) for vid in inc['assigned']]
-    assert roles.count('fw') == 4 and roles.count('dlk') == 1 and roles.count('rtw') == 1
+    # Allein ohne eigenes Fahrzeug alarmiert die KI nach AAO B 2 (game/aao.py): zuständiger LZ 1 mit
+    # HLF/LF und MTW, LZ 1 HLF 20 + DLK, LZ 2 MLF/TSF-W zur Wasserversorgung, FTZ ELW 1; dazu der RTW der Einsatzart.
+    assert roles.count('fw') == 3 and roles.count('dlk') == 1 and roles.count('rtw') == 1
+    assert roles.count('elw') == 1
     dlk = next(vid for vid in inc['assigned'] if engine.rolle(room['vehicles'][vid]) == 'dlk')
-    assert dlk.startswith(('LZ1-DLK2312', 'LZ3-DLK2312'))
+    assert dlk.startswith('LZ1-DLK2312')

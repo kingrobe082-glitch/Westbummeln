@@ -13,7 +13,7 @@ import secrets
 import time
 from collections import deque
 
-from game import einsaetze, flotte, strassen
+from game import aao, einsaetze, flotte, strassen
 from game.parsing import to_int
 
 # Die Flotte steht in game/flotte.py (Einheiten, Typen, Fahrzeuge der FF Westbummeln).
@@ -231,8 +231,10 @@ def default_sections():
 
 
 def new_incident(title, address, pos, creator, now):
+    title = aao.migriere_titel(einsaetze.migriere_titel(title))
     return {
-        'id': secrets.token_hex(4), 'title': title, 'address': address, 'pos': pos, 'creator': creator,
+        'id': secrets.token_hex(4), 'title': title, 'stichwort': aao.stichwort_aus_titel(title), 'address': address,
+        'pos': pos, 'creator': creator,
         'created': time.strftime('%H:%M:%S'), 'closed': False, 'assigned': [], 'working': False,
         'progress': 0, 'updated': now, 'sections': default_sections(), 'done': [],
         'kind': einsaetze.einordnen(title),
@@ -365,7 +367,10 @@ def rolle(v):
 
 
 def needed_vehicles(inc):
-    """Fahrzeugbedarf insgesamt laut Einsatzart (game.einsaetze), z. B. Gebäudebrand 4 + DLK + RTW = 6."""
+    """Fahrzeugbedarf insgesamt: nach einem AAO-Alarm die Pflichtfahrzeuge laut AAO (aao_soll), sonst laut
+    Einsatzart (game.einsaetze), z. B. Gebäudebrand 4 + DLK + RTW = 6."""
+    if inc.get('aao_soll'):
+        return inc['aao_soll']
     return einsaetze.gesamtbedarf(inc)
 
 
@@ -577,6 +582,108 @@ def _distance(a, b):
     return ((a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2) ** .5
 
 
+def _aktiv(r, inc):
+    """Fahrzeuge, die gerade für den Einsatz alarmiert, unterwegs oder vor Ort sind."""
+    return [vid for vid in inc['assigned'] if vid in r['vehicles'] and r['vehicles'][vid]['incident'] == inc['id']
+            and not released(r, r['vehicles'][vid])]
+
+
+def rd_bedarf(stichwort, kind):
+    """Rettungsdienst für einen Einsatz: das Größere aus AAO (Menschenleben in Gefahr, MANV) und Einsatzart."""
+    need = einsaetze.KATALOG.get(kind, einsaetze.KATALOG['sonstig'])[4]
+    rd = aao.rd_bedarf(stichwort)
+    return {typ: n for typ in ('RTW', 'NEF') if (n := max(rd.get(typ, 0), need.get(typ.lower(), 0)))}
+
+
+def aao_vorschlag(r, inc, stichwort, address, title='', alle_bisherigen=False):
+    """AAO-Vorschlag für einen neuen (inc=None) oder laufenden Einsatz; None ohne AAO-Stichwort.
+
+    Bei einem laufenden Einsatz zählen die Fahrzeuge am Einsatz mit; vorgeschlagen wird nur die Differenz.
+    alle_bisherigen: auch schon heimgeschickte Fahrzeuge zählen (die KI alarmiert nicht ständig nach).
+    Rettungsdienst (RTW/NEF) steht mit im Vorschlag. Höchstens ein ELW je Einsatz (Einsatzleitung): weitere
+    ELW aus der AAO sind nur „bei Bedarf“ markiert."""
+    if stichwort not in aao.STICHWORTE:
+        return None
+    if inc:
+        bereits = inc['assigned'] if alle_bisherigen else _aktiv(r, inc)
+        kind = einordnen_mit_stichwort(stichwort, inc['title'])
+    else:
+        bereits = ()
+        kind = einordnen_mit_stichwort(stichwort, title)
+    v = aao.vorschlag(stichwort, r['vehicles'].values(), ort=address, pos=inc['pos'] if inc else None,
+                      frei=_free, bereits=bereits,
+                      bevorzugt=lambda x: bool(x['owner']), rd=rd_bedarf(stichwort, kind))
+    _nur_ein_elw(r, inc, v)
+    return v
+
+
+def einordnen_mit_stichwort(stichwort, title):
+    """Einsatzart (game.einsaetze) für einen Titel mit AAO-Stichwort, z. B. 'B 2 Y · Kellerbrand'."""
+    title = str(title or '')
+    if stichwort and aao.stichwort_aus_titel(title) != stichwort:
+        title = aao.titel(stichwort, title.split('·', 1)[-1].strip() if title else '')
+    return einsaetze.einordnen(title)
+
+
+def _nur_ein_elw(r, inc, v):
+    """Ein Einsatz hat höchstens einen ELW (er übernimmt die Einsatzleitung). Bevorzugt ELW 2, sonst der erste."""
+    elws = [x for x in v['fahrzeuge'] if x['status'] != 'alarmiert' and x['id'] in r['vehicles']
+            and rolle(r['vehicles'][x['id']]) == 'elw']
+    if not elws:
+        return
+    keep = None
+    if inc and (chef := leader(r, inc)):
+        grund = f'Einsatzleitung hat schon {chef["call"]}'
+    else:
+        pflicht = [x for x in elws if not x['optional']]
+        keep = next((x for x in pflicht if x['typ'] == 'ELW 2'), pflicht[0] if pflicht else None)
+        grund = f'Einsatzleitung übernimmt {keep["call"]}' if keep else ''
+    for x in elws:
+        if x is not keep and not x['optional']:
+            x['optional'] = True
+            x['bedingung'] = 'nur ein ELW je Einsatz (Einsatzleitung)'
+            x['hinweis'] = ' – '.join(filter(None, [x['hinweis'], f'nur ein ELW je Einsatz, {grund}']))
+
+
+def alarm_batch(r, inc, ids, now, author):
+    """Mehrere Fahrzeuge auf einmal alarmieren (AAO). Eine Funkmeldung, gruppiert nach Einheit.
+
+    Anhänger und Abrollbehälter zuerst, jeweils mit dem Zugfahrzeug aus derselben Auswahl, wenn eines passt
+    (sonst ein freies passendes, siehe free_zug). Nicht freie Fahrzeuge werden übersprungen, ebenso ein
+    zweiter ELW (nur eine Einsatzleitung je Einsatz). Rückgabe: alle neu alarmierten Fahrzeuge."""
+    before = set(inc['assigned'])
+    wanted = [r['vehicles'][vid] for vid in dict.fromkeys(str(i) for i in ids) if vid in r['vehicles']]
+    planned = [v['id'] for v in wanted if is_kfz(v)]
+    for v in sorted(wanted, key=is_kfz):
+        if not _free(v):
+            continue
+        zug = None
+        if not is_kfz(v):
+            passend = [z for z in zug_candidates(r, v) if _free(z) and not z.get('towing')]
+            zug = next((z for vid in planned for z in passend if z['id'] == vid), None) or free_zug(r, v)
+            if not zug:
+                emit(r, author, f'{v["call"]}: kein freies Zugfahrzeug ({_zug_types(v)}).')
+                continue
+        try:
+            alarm(r, inc, v, now, zug)
+        except ValueError as error:  # z. B. zweiter ELW
+            emit(r, author, f'{v["call"]} nicht alarmiert: {error}.')
+    done = [r['vehicles'][vid] for vid in inc['assigned'] if vid not in before and vid in r['vehicles']]
+    if done:
+        groups = {}
+        for v in done:
+            groups.setdefault(aao.kurz(aao.einheit_von(v)), []).append(aao.typ_von(v))
+        units = '; '.join(f'{unit}: {", ".join(kinds)}' for unit, kinds in groups.items())
+        emit(r, author, f'Alarm {inc["title"]}, {inc["address"]} – {units}.')
+    return done
+
+
+def _emit_meldungen(r, inc, v, author):
+    """Kräfte ohne Fahrzeug im Spiel (Polizei, Bahnbetreiber, Presse …) gibt es nur als Funkmeldung."""
+    if v and v['meldungen']:
+        emit(r, author, f'{inc["title"]}: über die Leitstelle verständigt – {", ".join(v["meldungen"])}.')
+
+
 def ai_dispatch(r, inc, v, now):
     if not _free(v):
         return False
@@ -630,6 +737,20 @@ def _ai_next_vehicle(r, inc):
     return None
 
 
+def _ai_alarm_aao(r, inc, now):
+    """KI alarmiert die noch fehlenden Pflichtfahrzeuge laut AAO (ein Alarm, eine Funkmeldung)."""
+    v = aao_vorschlag(r, inc, inc['stichwort'], inc['address'], alle_bisherigen=True)
+    ids = [x['id'] for x in v['fahrzeuge'] if x['status'] != 'alarmiert' and not x['optional']]
+    if not ids:
+        return False
+    first = not inc['assigned']
+    if not alarm_batch(r, inc, ids, now, 'KI-Leitstelle'):
+        return False
+    if first:
+        _emit_meldungen(r, inc, v, 'KI-Leitstelle')
+    return True
+
+
 def ai_open_limit(r):
     """Höchstzahl gleichzeitig offener Einsätze, die die KI-Leitstelle anlegt."""
     limit = max(1, len(_crews(r))) * AI_MAX_OPEN_PER_PLAYER + AI_MAX_OPEN_EXTRA
@@ -658,7 +779,9 @@ def _ai_new_incident(r, now):
     if not locations:
         return False
     name, x, y = rng.choice(locations)
-    title, _ = rng.choices(AI_INCIDENT_TYPES, weights=[t[1] for t in AI_INCIDENT_TYPES])[0]
+    # Ortsbedingung der AAO: VEG nur an Feld/Wald, Schiene nur an einer Bahnstrecke (gibt es nicht).
+    types = [t for t in AI_INCIDENT_TYPES if aao.passt_zum_ort(aao.stichwort_aus_titel(t[0]), name)]
+    title, _ = rng.choices(types, weights=[t[1] for t in types])[0]
     r['incidents'].append(new_incident(title, name, [x, y], 'KI-Leitstelle', now))
     r['ai_last'] = now
     r['ai_seq'] += 1
@@ -677,9 +800,17 @@ def run_ai(r, now):
     if (now - r['ai_last'] >= ai_incident_gap(r) and len(open_incidents) < ai_open_limit(r)
             and waiting < AI_MAX_WAITING):
         changed = _ai_new_incident(r, now)
+    open_incidents = [i for i in r['incidents'] if not i['closed']]
+    if not _crews(r) and ai_mode(r):
+        # Allein ohne eigenes Fahrzeug: Feuerwehr-Einsätze bekommen die volle Alarmierung nach AAO
+        # (KI-Besatzungen, Rettungsdienst inklusive). Reine RD-Einsätze laufen unten über den Bedarf.
+        for inc in open_incidents:
+            if inc.get('stichwort') in aao.STICHWORTE:
+                if inc['progress'] < AI_REINFORCE_BELOW and _ai_alarm_aao(r, inc, now):
+                    changed = True
+        open_incidents = [i for i in open_incidents if i.get('stichwort') not in aao.STICHWORTE]
     # Erst bekommt jeder offene Einsatz ein Fahrzeug, dann werden Einsätze bis zum Bedarf aufgefüllt –
     # nacheinander (höchstens eines je AI_DISPATCH_STEP Sekunden) und jeweils das nächstgelegene freie.
-    open_incidents = [i for i in r['incidents'] if not i['closed']]
     for inc in open_incidents:
         if not inc['assigned']:
             v = _ai_next_vehicle(r, inc)
@@ -1032,6 +1163,8 @@ def handle(r, data, account_id, account_name, is_developer, now):
         return {'state': snapshot(r, now, fleet_rev)}
     if action == 'voice_signal':
         return _voice_signal(r, pid, data)
+    if action == 'aao':
+        return _aao(r, pid, data)
     if action == 'voice_poll':
         since = max(0, to_int(data.get('since', 0), 'Nachrichtennummer'))
         messages = [m for m in r['voice_messages'] if m['to'] == pid and m['seq'] > since]
@@ -1287,8 +1420,66 @@ def _incident(r, pid, p, data, now, is_developer):
     pos = locate(address)
     if not safe_location(pos):
         raise ValueError('An dieser Stelle liegt eine Feuerwache oder ein Gerätehaus – anderen Einsatzort wählen')
-    r['incidents'].append(new_incident(title, address, pos, p['name'], now))
-    emit(r, 'Leitstelle', f'Neuer Einsatz: {title} – {address}.')
+    inc = new_incident(title, address, pos, p['name'], now)
+    r['incidents'].append(inc)
+    emit(r, 'Leitstelle', f'Neuer Einsatz: {inc["title"]} – {address}.')
+    _alarm_aao_auswahl(r, inc, data.get('vehicles'), now)
+
+
+def _alarm_aao_auswahl(r, inc, ids, now):
+    """Von der Leitstelle übernommene AAO-Auswahl alarmieren; Bedarf und virtuelle Kräfte laut AAO.
+
+    Die Leitstelle wählt bewusst aus: Unbesetzte Fahrzeuge (KI-Besatzung) sind hier ohne die Sperre aus
+    ai_crew_block erlaubt. Danach gilt die Zahl der AAO-Pflichtfahrzeuge als Bedarf."""
+    v = aao_vorschlag(r, inc, inc.get('stichwort'), inc['address'])
+    if v:
+        inc['aao_soll'] = len(_aktiv(r, inc)) + sum(
+            1 for x in v['fahrzeuge'] + v['fehlt'] if not x['optional'] and x.get('status') != 'alarmiert')
+    if ids is None:
+        return
+    if not isinstance(ids, list) or len(ids) > len(r['vehicles']):
+        raise ValueError('Fahrzeugauswahl ungültig')
+    alarm_batch(r, inc, ids, now, 'Leitstelle')
+    _emit_meldungen(r, inc, v, 'Leitstelle')
+
+
+def _aao(r, pid, data):
+    """Nur lesen: AAO-Vorschlag für Stichwort und Ort bzw. für das neue Stichwort eines laufenden Einsatzes."""
+    _require_dispatcher(r, pid)
+    stichwort = aao.normalisiere(data.get('stichwort'))
+    if not stichwort:
+        raise ValueError('Bitte ein Stichwort aus der AAO wählen')
+    inc = None
+    address = str(data.get('address', '')).strip()[:120]
+    if data.get('incident'):
+        inc = _open_incident(r, data)
+        address = inc['address']
+    elif not address:
+        raise ValueError('Bitte zuerst den Einsatzort wählen')
+    else:
+        locate(address)
+    title = str(data.get('title', '')).strip()[:90]
+    return {'vorschlag': aao_vorschlag(r, inc, stichwort, address, title=title)}
+
+
+def _stufe(r, pid, p, data, now, is_developer):
+    """Stichwort eines laufenden Einsatzes ändern (Hoch-/Herabstufung) und die Differenz nachalarmieren."""
+    _require_dispatcher(r, pid)
+    inc = _open_incident(r, data)
+    neu = aao.normalisiere(data.get('stichwort'))
+    if not neu:
+        raise ValueError('Bitte ein Stichwort aus der AAO wählen')
+    alt = inc.get('stichwort') or aao.stichwort_aus_titel(inc['title'])
+    if neu != alt:
+        rest = inc['title'].split('·', 1)[1].strip() if '·' in inc['title'] else ''
+        if not rest or rest == aao.STICHWORTE.get(alt, {}).get('name'):
+            rest = aao.STICHWORTE[neu]['name']  # Standard-Meldebild mitwechseln (Kleinbrand → Mittelbrand)
+        inc['title'] = f'{neu} · {rest}'[:90]
+        inc['stichwort'] = neu
+        inc['kind'] = einordnen_mit_stichwort(neu, inc['title'])
+        richtung = 'hochgestuft' if aao.stufe(neu) >= aao.stufe(alt) else 'herabgestuft'
+        emit(r, 'Leitstelle', f'Einsatz {inc["address"]}: {richtung} {alt or "?"} → {neu}.')
+    _alarm_aao_auswahl(r, inc, data.get('vehicles', []), now)
 
 
 def _require_command(r, pid, p, inc, message):
@@ -1412,8 +1603,9 @@ def _complete(r, pid, p, data, now, is_developer):
     (KI-Besatzungen zählen als fertig). Sonst arbeiten die übrigen Kräfte weiter."""
     v = _own_vehicle(r, p, 'Nur der GF des Fahrzeugs kann Maßnahmen abschließen')
     inc = _open_incident(r, data)
-    if inc.get('stichwort'):
-        # Katalog-Einsätze (docs/KONZEPT-MASSNAHMEN.md) werden über ihre Maßnahmen abgeschlossen.
+    if inc.get('mn'):
+        # Katalog-Einsätze (docs/KONZEPT-MASSNAHMEN.md, Zustand in inc['mn']) werden über ihre Maßnahmen
+        # abgeschlossen. Nicht an inc['stichwort'] erkennen: Das AAO-Stichwort hat seit #51 jeder Einsatz.
         raise ValueError('Bei diesem Einsatz über die Maßnahmen im Panel abschließen')
     if v['id'] not in inc['assigned'] or v['incident'] != inc['id'] or v['phase'] != 'vorort':
         raise ValueError('Dein Fahrzeug ist nicht an dieser Einsatzstelle')
@@ -1471,6 +1663,7 @@ ACTIONS = {
     'elw_take': _elw_take,
     'incident': _incident,
     'dispatch': _dispatch,
+    'stufe': _stufe,
     'section_add': _section_add,
     'section_assign': _section_assign,
     'section_leader': _section_leader,
