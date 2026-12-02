@@ -12,12 +12,13 @@ persistence.TIME_KEYS.
 import random
 import re
 
+from game import flotte
 from game.katalog import (
     ALIASE,
     BEDINGUNGEN,
     BRAND_AUS,
     BRAND_WETTER,
-    FAHRZEUGTYPEN,
+    FAEHIGKEIT_TEXT,
     KATALOG,
     LOESCHRATE,
     NACHSPEISEN_L_JE_S,
@@ -114,8 +115,13 @@ def _eintrag(mn):
 
 # ------------------------------------------------------------------ Fahrzeuge und Plätze
 
+def _typ(v):
+    """Fahrzeugtyp aus der Flotte (game/flotte.py); unbekannte Typen haben keine Fähigkeiten und keinen Tank."""
+    return flotte.TYPEN.get(v.get('kind'), {})
+
+
 def faehigkeiten(v):
-    return FAHRZEUGTYPEN.get(v['kind'], {}).get('faehigkeiten', ())
+    return tuple(_typ(v).get('faehigkeiten', ()))
 
 
 def trupps(v):
@@ -125,7 +131,7 @@ def trupps(v):
 
 def tank_voll(v):
     """Tankinhalt in Litern laut Fahrzeugtyp (0 = kein Tank)."""
-    return FAHRZEUGTYPEN.get(v['kind'], {}).get('tank_l', 0)
+    return _typ(v).get('tank_l', 0)
 
 
 def tank(v):
@@ -187,7 +193,18 @@ def _platz(mn, v, platz):
 
 
 def _typen_mit(braucht):
-    return [kind for kind, t in FAHRZEUGTYPEN.items() if all(f in t['faehigkeiten'] for f in braucht)]
+    """Fahrzeugtypen (nur selbst fahrende) mit allen Fähigkeiten aus braucht."""
+    return [typ for typ, t in flotte.TYPEN.items()
+            if t['kategorie'] == flotte.KFZ and all(f in t['faehigkeiten'] for f in braucht)]
+
+
+def braucht_text(braucht):
+    """„Löschfahrzeuge (z. B. HLF, LF, MLF)“ für gesperrte Knöpfe."""
+    if not braucht:
+        return 'alle Fahrzeuge'
+    name = FAEHIGKEIT_TEXT.get(braucht[0], (braucht[0], braucht[0]))[1]
+    kurz = list(dict.fromkeys(typ.split()[0] for typ in _typen_mit(braucht)))
+    return f'{name} (z. B. {", ".join(kurz[:4])})' if kurz else name
 
 
 def pruefen(inc, v, key):
@@ -206,7 +223,7 @@ def pruefen(inc, v, key):
     if sum(1 for i in _aktiv(mn) if i['key'] == key) >= m.get('max', 1):
         return 'Läuft bereits', None
     if not all(f in faehigkeiten(v) for f in m['braucht']):
-        return f'🔒 Nur {" oder ".join(_typen_mit(m["braucht"]))}', None
+        return f'🔒 Nur {braucht_text(m["braucht"])}', None
     for bedingung in m.get('hart', ()):
         if not _erfuellt(mn, bedingung):
             return f'🔒 {_bedingung_text(eintrag, bedingung)}', None
@@ -443,33 +460,35 @@ def _eskalieren(inc, vehicles, esk, t, meldungen):
     offen = offene_nachforderungen(inc, vehicles)
     text = f'🟠 Stichworterhöhung {alt} → {neu}: Feuer greift auf {esk["ziel"]} über.'
     if offen:
-        text += ' Nachforderung: ' + ', '.join(f'{n} {kind}' for kind, n in _zaehlen(offen))
+        text += ' Nachforderung: ' + ', '.join(_nachforderung_text(offen))
     meldungen.append(('Einsatzleitung', text + '.'))
 
 
-def _zaehlen(kinds):
-    result = []
-    for kind in kinds:
-        if result and result[-1][0] == kind:
-            result[-1] = (kind, result[-1][1] + 1)
-        else:
-            result.append((kind, 1))
-    return result
+def _nachforderung_text(offen):
+    """['loeschen', 'loeschen', 'fuehrung'] → ['2 Löschfahrzeuge', '1 Führungsfahrzeug']."""
+    teile = []
+    for f in dict.fromkeys(offen):
+        n = offen.count(f)
+        einzahl, mehrzahl = FAEHIGKEIT_TEXT.get(f, (f, f))
+        teile.append(f'{n} {einzahl if n == 1 else mehrzahl}')
+    return teile
 
 
 def offene_nachforderungen(inc, vehicles):
-    """Fahrzeugtypen aus der Nachforderung, die noch nicht alarmiert sind (Mehrfachnennung möglich)."""
+    """Fähigkeiten aus der Nachforderung, für die noch kein Fahrzeug alarmiert ist (Mehrfachnennung möglich).
+
+    Jedes alarmierte Fahrzeug zählt für eine Fähigkeit, die es hat (z. B. ein HLF als Löschfahrzeug)."""
     mn = inc.get('mn')
     if not mn or not mn['nachforderungen']:
         return []
-    vorhanden = [vehicles[vid]['kind'] for vid in inc['assigned']
-                 if vid in vehicles and vehicles[vid]['incident'] == inc['id']]
+    frei = [vehicles[vid] for vid in inc['assigned'] if vid in vehicles and vehicles[vid]['incident'] == inc['id']]
     offen = []
-    for kind in sorted(mn['nachforderungen']):
-        if kind in vorhanden:
-            vorhanden.remove(kind)
+    for f in mn['nachforderungen']:
+        v = next((v for v in frei if f in faehigkeiten(v)), None)
+        if v:
+            frei.remove(v)
         else:
-            offen.append(kind)
+            offen.append(f)
     return offen
 
 
@@ -515,12 +534,32 @@ def _ki_weich_ok(mn, m):
     return all(_erfuellt(mn, b) or _laeuft(mn, b) for b in m.get('weich', ()))
 
 
+def _ki_freimachen(inc, v):
+    """Steckt eine Regel fest (z. B. Wasser aus) und hat v keinen freien Trupp für die Gegenmaßnahme, bricht die KI
+    einen wartenden Trupp von v ab. Sonst warten kleine Fahrzeuge (Staffel, TLF) nach einem Fehler ewig."""
+    mn = inc['mn']
+    eintrag = _eintrag(mn)
+    for regel, key in eintrag.get('gegen', {}).items():
+        if regel not in mn['aktiv'] or _laeuft(mn, key) or _fertig(mn, key):
+            continue
+        if pruefen(inc, v, key)[0] != 'Kein freier Trupp':
+            continue
+        wartend = next((i for i in mn['m'] if i['fz'] == v['id'] and i['status'] == 'wartet'), None)
+        if wartend:
+            mn['m'].remove(wartend)
+            return (f'{_platz_name(wartend)}: {eintrag["massnahmen"][wartend["key"]]["name"]} abgebrochen – '
+                    f'erst {eintrag["massnahmen"][key]["name"]}.')
+    return None
+
+
 def ki_waehlen(inc, fahrzeuge, now, arbeit=1):
     """Freie Plätze der KI-Fahrzeuge mit Maßnahmen belegen. Liefert Funksprüche."""
     mn = inc['mn']
     massnahmen = _eintrag(mn)['massnahmen']
     meldungen = []
     for v in sorted(fahrzeuge, key=lambda v: v['id']):
+        if text := _ki_freimachen(inc, v):
+            meldungen.append(('KI-Gruppenführer', f'{v["call"]} – {text}'))
         for _ in range(6):  # höchstens so viele Entscheidungen je Fahrzeug und Abfrage
             moeglich = [k for k in _kandidaten(inc) if not pruefen(inc, v, k)[0]]
             gut = [k for k in moeglich if _ki_weich_ok(mn, massnahmen[k])]
@@ -625,7 +664,7 @@ def snapshot(inc, vehicles, now):
         liste.append({
             'key': key, 'name': m['name'], 'icon': m.get('icon', ''), 'dauer': m['dauer'], 'platz': m['platz'],
             'pflicht': bool(m.get('pflicht')), 'max': m.get('max', 1), 'info': m.get('info', ''),
-            'braucht': list(m['braucht']), 'typen': _typen_mit(m['braucht']),
+            'braucht': list(m['braucht']), 'braucht_text': braucht_text(m['braucht']),
             'fertig': _fertig(mn, key) and (m.get('wirkung') != 'loeschen' or mn['aus']),
             'laufend': sum(1 for i in _aktiv(mn) if i['key'] == key),
             'hart': [_bedingung_text(eintrag, b) for b in m.get('hart', ()) if not _erfuellt(mn, b)],
@@ -664,7 +703,7 @@ def snapshot(inc, vehicles, now):
         'fahrzeuge': {v['id']: {'call': v['call'], 'kind': v['kind'], 'faehigkeiten': list(faehigkeiten(v)),
                                 'trupps': trupps(v)} for v in da},
         'warnungen': warnungen,
-        'nachforderungen': offene_nachforderungen(inc, vehicles),
+        'nachforderungen': _nachforderung_text(offene_nachforderungen(inc, vehicles)),
         'nachgefordert': bool(mn['nachforderungen']),
         'erledigt': sum(1 for e in liste if e['fertig']),
         'pflicht_offen': [e['name'] for e in liste if e['pflicht'] and not e['fertig']],

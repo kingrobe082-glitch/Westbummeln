@@ -1,9 +1,9 @@
 """Maßnahmen-Katalog: nur Daten, keine Logik (die steckt in game/massnahmen.py).
 
 Grundlage: docs/KONZEPT-MASSNAHMEN.md. Fahrzeuge werden über **Fähigkeiten** beschrieben, nicht über
-Typnamen. Eine Maßnahme verlangt Fähigkeiten (z. B. `pumpe`), jedes Fahrzeug bringt welche mit. Ein neuer
-Fahrzeugtyp (TLF, DLK, RW, ELW …) braucht deshalb nur einen Eintrag in FAHRZEUGTYPEN, ein neues Stichwort
-nur einen Eintrag in KATALOG.
+Typnamen. Eine Maßnahme verlangt Fähigkeiten (z. B. `loeschen`), jedes Fahrzeug bringt die seines Typs mit
+(game/flotte.py: TYPEN[typ]['faehigkeiten'], Tankgröße TYPEN[typ]['tank_l']). Ein neuer Fahrzeugtyp braucht
+deshalb nur einen Eintrag in flotte.TYPEN, ein neues Stichwort nur einen Eintrag in KATALOG.
 
 Bisher ist nur B 1 (Kleinbrand, früher „F1“) als Katalog-Einsatz ausgebaut. Schlüssel = AAO-Stichwort mit
 Leerzeichen wie in game/aao.py (#51); Leerzeichen und Groß-/Kleinschreibung zählen beim Erkennen nicht.
@@ -30,14 +30,6 @@ VERBRAUCH_L_JE_S = 50
 NACHSPEISEN_L_JE_S = 40
 TANK_WARNUNG = 1 / 3  # Warnung, wenn nur noch ⅓ im Tank ist (⅔ verbraucht)
 
-# Fahrzeugtypen. `tank_l` = Tank in Litern (Füllstand steht im Fahrzeug als v['tank']).
-# Trupps ergeben sich aus den Sitzplätzen (TRUPPS_JE_SITZE). Die echte Flotte (game/flotte.py) ersetzt diese Tabelle.
-FAHRZEUGTYPEN = {
-    'HLF 20': {'faehigkeiten': (LOESCHEN, PUMPE, WASSERVERSORGUNG, RETTUNGSSATZ), 'tank_l': 2000},
-    'LF 20': {'faehigkeiten': (LOESCHEN, PUMPE, WASSERVERSORGUNG), 'tank_l': 2000},
-    'KdoW': {'faehigkeiten': (FUEHRUNG,), 'tank_l': 0},
-}
-
 # (höchstens so viele Sitze, so viele Trupps). Führung (der GF selbst) kommt immer dazu.
 TRUPPS_JE_SITZE = ((3, 1), (6, 2), (12, 3))
 
@@ -63,12 +55,12 @@ BEDINGUNGEN = {BRAND_AUS: 'Erst muss das Feuer aus sein'}
 KATALOG = {
     'B 1': {
         'name': 'Kleinbrand',
-        'aao': ['LF 20'],
+        'aao': [LOESCHEN],  # je Eintrag ein Fahrzeug mit dieser Fähigkeit
         'lage': {'brand': 15, 'wachstum': .2},
         # Brand-Schwelle → neues Stichwort. `warnung` Punkte vorher kommt die Warnung, unter `einfangen` gilt
         # die Lage wieder als unter Kontrolle.
         'eskalation': {'schwelle': 40, 'warnung': 10, 'einfangen': 25, 'stichwort': 'B 2',
-                       'aao': ['HLF 20', 'LF 20', 'KdoW'], 'ziel': 'Carport/Wohnhaus'},
+                       'aao': [LOESCHEN, LOESCHEN, FUEHRUNG], 'ziel': 'Carport/Wohnhaus'},
         # Varianten: zufällig beim Anlegen (oder aus dem Titel), Erkunden deckt sie auf.
         'varianten': {
             'muelltonne': {'name': 'Mülltonne', 'brand': 10,
@@ -121,13 +113,13 @@ KATALOG = {
     },
 }
 
-# Für Hinweise „Nur … “: welche Typen haben eine Fähigkeit?
+# Fahrzeuge mit einer Fähigkeit, für Hinweise („🔒 Nur Löschfahrzeuge …“) und Nachforderungen: (Einzahl, Mehrzahl).
 FAEHIGKEIT_TEXT = {
-    LOESCHEN: 'Löschwassertank',
-    PUMPE: 'Pumpe',
-    WASSERVERSORGUNG: 'Wasserversorgung',
-    WASSER_TRANSPORT: 'Wassertransport',
-    RETTUNGSSATZ: 'Rettungssatz',
-    HUBRETTUNG: 'Drehleiter',
-    FUEHRUNG: 'Einsatzleitung',
+    LOESCHEN: ('Löschfahrzeug', 'Löschfahrzeuge'),
+    PUMPE: ('Fahrzeug mit Pumpe', 'Fahrzeuge mit Pumpe'),
+    WASSERVERSORGUNG: ('Fahrzeug mit Pumpe', 'Fahrzeuge mit Pumpe'),
+    WASSER_TRANSPORT: ('Tankfahrzeug', 'Tankfahrzeuge'),
+    RETTUNGSSATZ: ('Fahrzeug mit Rettungssatz', 'Fahrzeuge mit Rettungssatz'),
+    HUBRETTUNG: ('Drehleiter', 'Drehleitern'),
+    FUEHRUNG: ('Führungsfahrzeug', 'Führungsfahrzeuge'),
 }

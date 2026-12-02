@@ -3,7 +3,7 @@ import json
 
 import pytest
 
-from game import engine, katalog, massnahmen, persistence, rooms
+from game import engine, flotte, katalog, massnahmen, persistence, rooms
 
 NOW = 1_000_000.0
 
@@ -49,7 +49,7 @@ def funk(r):
     return [x['message'] for x in r['radio']]
 
 
-def f1_vor_ort(r, titel='F1 · Gartenhütte', vehicle='WB-2-LF20'):
+def f1_vor_ort(r, titel='F1 · Gartenhütte', vehicle='LZ1-LF20-1'):
     """Leitstelle Anna, GF Ben auf vehicle; F1 an der Hauptstraße, alarmiert, Fahrzeug steht vor Ort."""
     ls, gf = join(r, 1, 'Anna'), join(r, 2, 'Ben')
     act(r, ls, 1, 'take_ls')
@@ -84,7 +84,8 @@ def test_katalog_ist_stimmig():
         for m in eintrag['massnahmen'].values():
             for b in [*m.get('hart', ()), *m.get('weich', ()), *m.get('ki_warten', ())]:
                 assert b in keys or b in katalog.BEDINGUNGEN, (stichwort, b)
-            assert katalog.FAHRZEUGTYPEN and m['platz'] in ('fuehrung', 'trupp')
+            assert m['platz'] in ('fuehrung', 'trupp')
+            assert all(f in katalog.FAEHIGKEIT_TEXT for f in m['braucht'])
             # Jede Maßnahme kann mindestens ein Fahrzeugtyp.
             assert massnahmen._typen_mit(m['braucht']), m['name']
         assert any(m.get('pflicht') for m in eintrag['massnahmen'].values())
@@ -159,6 +160,26 @@ def test_muelltonne_geht_mit_tankwasser(room):
     assert inc['mn']['zaehler']['wasser_aus'] == 0 and inc['mn']['stufe_max'] == 0
 
 
+@pytest.mark.parametrize('vehicle, tank', [('GH1-LF10-1', 1200), ('LZ2-MLF-1', 1000), ('LZ1-HLF20-1', 2000)])
+def test_b1_mit_echter_flotte_spielbar(room, vehicle, tank):
+    """Fähigkeiten und Tank kommen aus game/flotte.py: auch LF 10 (Gerätehaus) und MLF (Staffel) löschen B 1."""
+    ls, gf, inc, v, t = f1_vor_ort(room, 'F1 · Gartenhütte', vehicle=vehicle)
+    assert v['tank'] == tank == massnahmen.tank_voll(v)
+    starten(room, gf, inc, 'erkunden', t)
+    starten(room, gf, inc, 'wasser', t)
+    t = laufen(room, t + 1, t + 10)
+    starten(room, gf, inc, 'angriff', t)
+    if massnahmen.trupps(v) >= 3:
+        starten(room, gf, inc, 'angriff', t)
+    else:  # Staffel: zwei Trupps, der zweite ist bei der Wasserversorgung
+        with pytest.raises(ValueError, match='Kein freier Trupp'):
+            starten(room, gf, inc, 'angriff', t)
+    t = bis_dass(room, t, lambda: inc['mn']['aus'], 200)
+    starten(room, gf, inc, 'nachloeschen', t)
+    laufen(room, t + 1, t + 25)
+    assert inc['closed'] and inc['bilanz']['sterne'] >= 2
+
+
 # ------------------------------------------------------------ Eskalation
 
 def test_angriff_ohne_wasser_warnt_eskaliert_und_wird_eingefangen(room):
@@ -183,12 +204,13 @@ def test_angriff_ohne_wasser_warnt_eskaliert_und_wird_eingefangen(room):
     assert any('Feuer droht' in m for m in funk(room))
     assert inc['stichwort'] == 'B 2' and inc['title'] == 'B 2 · Gartenhütte'
     assert massnahmen.stufe(inc) == 2
-    assert sorted(massnahmen.offene_nachforderungen(inc, room['vehicles'])) == ['HLF 20', 'KdoW']
-    assert any('Stichworterhöhung B 1 → B 2' in m and 'Nachforderung: 1 HLF 20, 1 KdoW' in m for m in funk(room))
+    assert massnahmen.offene_nachforderungen(inc, room['vehicles']) == ['loeschen', 'fuehrung']
+    assert any('Stichworterhöhung B 1 → B 2' in m and 'Nachforderung: 1 Löschfahrzeug, 1 Führungsfahrzeug' in m
+               for m in funk(room))
     # Die Leitstelle darf die Nachforderung auch mit KI-Besatzung schicken.
     assert engine.ai_crew_block(room, inc) == ''
-    act(room, ls, 1, 'dispatch', now=t, incident=inc['id'], vehicle='WB-2-HLF20')
-    assert massnahmen.offene_nachforderungen(inc, room['vehicles']) == ['KdoW']
+    act(room, ls, 1, 'dispatch', now=t, incident=inc['id'], vehicle='LZ1-HLF20-1')
+    assert massnahmen.offene_nachforderungen(inc, room['vehicles']) == ['fuehrung']
     # 4. Einfangen: Wasserversorgung → Angriff läuft wieder → Brand sinkt → Lage unter Kontrolle
     starten(room, gf, inc, 'wasser', t)
     starten(room, gf, inc, 'angriff', t)
@@ -216,8 +238,9 @@ def test_ki_leitstelle_erfuellt_nachforderung(room):
     laufen(room, t + 2, t + engine.NACHFORDERUNG_KI_DELAY)
     assert len(inc['assigned']) == 1
     laufen(room, t + engine.NACHFORDERUNG_KI_DELAY + 1, t + engine.NACHFORDERUNG_KI_DELAY + 2)
-    kinds = sorted(room['vehicles'][vid]['kind'] for vid in inc['assigned'])
-    assert kinds == ['HLF 20', 'KdoW', 'LF 20']
+    faehig = [massnahmen.faehigkeiten(room['vehicles'][vid]) for vid in inc['assigned']]
+    assert len(inc['assigned']) == 3
+    assert sum('loeschen' in f for f in faehig) == 2 and sum('fuehrung' in f for f in faehig) == 1
     assert massnahmen.offene_nachforderungen(inc, room['vehicles']) == []
 
 
@@ -239,9 +262,10 @@ def test_tank_bleibt_leer_bis_zur_wache_und_hydrant_fuellt_nach(room):
     assert v['phase'] == 'rueckfahrt'
     assert v['tank'] == rest  # auf der Rückfahrt bleibt der Tank so leer
     snap = {x['id']: x for x in engine.snapshot(room, t)['vehicles']}
-    assert snap[v['id']]['tank'] == rest and engine.snapshot(room, t)['tank_voll']['LF 20'] == 2000
+    assert snap[v['id']]['tank'] == round(rest) and engine.snapshot(room, t)['tank_voll']['LF 20'] == 2000
     laufen(room, t + 1, v['phase_until'])
     assert v['phase'] == 'wache' and v['tank'] == 2000  # auf der Wache wieder voll
+    assert 'tank' not in {x['id']: x for x in engine.snapshot(room, v['phase_until'])['vehicles']}[v['id']]
 
 
 def test_hydrant_fuellt_tank_wieder_auf(room):
@@ -308,8 +332,8 @@ def test_kein_freier_trupp_und_fuehrung(room):
 
 
 def test_kdow_kann_nur_erkunden(room):
-    ls, gf, inc, v, t = f1_vor_ort(room, vehicle='WB-2-KdoW')
-    with pytest.raises(ValueError, match='🔒 Nur HLF 20 oder LF 20'):
+    ls, gf, inc, v, t = f1_vor_ort(room, vehicle='LZ6-KdoWLage-1')
+    with pytest.raises(ValueError, match='🔒 Nur Fahrzeuge mit Pumpe'):
         starten(room, gf, inc, 'wasser', t)
     starten(room, gf, inc, 'erkunden', t)
 
@@ -317,15 +341,15 @@ def test_kdow_kann_nur_erkunden(room):
 def test_nur_gf_vor_ort_darf(room):
     ls, gf = join(room, 1, 'Anna'), join(room, 2, 'Ben')
     act(room, ls, 1, 'take_ls')
-    act(room, gf, 2, 'claim', vehicle='WB-2-LF20')
+    act(room, gf, 2, 'claim', vehicle='LZ1-LF20-1')
     act(room, ls, 1, 'incident', title='F1 · Kleinbrand', address='Hauptstraße 5')
     inc = room['incidents'][-1]
     with pytest.raises(ValueError, match='Nur ein GF'):
         act(room, ls, 1, 'massnahme', incident=inc['id'], key='erkunden')
-    act(room, ls, 1, 'dispatch', incident=inc['id'], vehicle='WB-2-LF20')
+    act(room, ls, 1, 'dispatch', incident=inc['id'], vehicle='LZ1-LF20-1')
     with pytest.raises(ValueError, match='Einsatzstelle erreichen'):
         starten(room, gf, inc, 'erkunden', NOW)
-    v = room['vehicles']['WB-2-LF20']
+    v = room['vehicles']['LZ1-LF20-1']
     act(room, gf, 2, 'status', now=NOW, status=3)
     da = laufen(room, NOW, v['phase_until'])
     with pytest.raises(ValueError, match='Status 4'):  # vor Ort, aber noch nicht gemeldet
@@ -377,7 +401,7 @@ def test_leitstelle_bricht_ab_bilanz_ohne_sterne(room):
 
 def ki_einsatz(inc_id, variante, kind='LF 20', start=NOW):
     """Ein Katalog-Einsatz mit einem KI-Fahrzeug vor Ort, ohne Raum (reine Logik)."""
-    v = {'id': 'WB-1-X', 'call': 'Florian WB 1', 'kind': kind, 'seats': 9, 'phase': 'vorort',
+    v = {'id': 'X-1', 'call': f'Florian {kind}', 'kind': kind, 'seats': flotte.TYPEN[kind]['sitze'], 'phase': 'vorort',
          'incident': inc_id, 'phase_at': start + 15, 'owner': None}
     inc = {'id': inc_id, 'title': f'F1 · {variante}', 'assigned': [v['id']]}
     massnahmen.init_einsatz(inc, start)
@@ -395,7 +419,7 @@ def ki_spielt(inc, vehicles, start=NOW, dauer=400):
 
 
 @pytest.mark.parametrize('variante', ['Mülltonne', 'Gartenhütte', 'Hecke', 'PKW'])
-@pytest.mark.parametrize('kind', ['LF 20', 'HLF 20'])
+@pytest.mark.parametrize('kind', ['LF 20', 'HLF 20', 'HLF 10', 'LF 10', 'MLF', 'TSF-W', 'TLF 3000'])
 def test_ki_gf_loest_f1_mit_einem_fahrzeug(variante, kind):
     for n in range(15):
         inc, vehicles = ki_einsatz(f'id{n:04d}', variante, kind)
@@ -458,11 +482,11 @@ def test_raum_mit_laufenden_massnahmen_ist_speicher_und_ladbar(state_file):
     try:
         ls, gf = join(r, 1, 'Anna', T), join(r, 2, 'Ben', T)
         act(r, ls, 1, 'take_ls', now=T)
-        act(r, gf, 2, 'claim', now=T, vehicle='WB-2-LF20')
+        act(r, gf, 2, 'claim', now=T, vehicle='LZ1-LF20-1')
         act(r, ls, 1, 'incident', now=T, title='F1 · Gartenhütte', address='Hauptstraße 5')
         inc = r['incidents'][-1]
-        act(r, ls, 1, 'dispatch', now=T, incident=inc['id'], vehicle='WB-2-LF20')
-        t = ausruecken(r, gf, r['vehicles']['WB-2-LF20'], T)
+        act(r, ls, 1, 'dispatch', now=T, incident=inc['id'], vehicle='LZ1-LF20-1')
+        t = ausruecken(r, gf, r['vehicles']['LZ1-LF20-1'], T)
         starten(r, gf, inc, 'erkunden', t)
         starten(r, gf, inc, 'wasser', t)
         t = laufen(r, t + 1, t + 5)

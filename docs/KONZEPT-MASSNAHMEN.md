@@ -632,7 +632,7 @@ inc = {
 ### 7.7 Stand nach PR A und Vorausschau: mehr Fahrzeugtypen, größere Einsätze
 
 **Umgesetzt in PR A** (Abweichungen zum Plan oben): Logik in `game/massnahmen.py`, Daten in `game/katalog.py`.
-Fahrzeuge werden dort über **Fähigkeiten** beschrieben (`FAHRZEUGTYPEN`), Maßnahmen verlangen Fähigkeiten
+Fahrzeuge werden über **Fähigkeiten** beschrieben (`game/flotte.py`: `TYPEN[typ]`, seit #52), Maßnahmen verlangen Fähigkeiten
 (`braucht`) statt Typnamen. Der ganze Zustand steht in `inc['mn']` (JSON, Zufall aus Einsatz-ID + Zähler).
 Die Eskalation F1 → F2 ändert Titel und Stichwort, setzt eine Nachforderung nach F2-AAO, die KI-Leitstelle
 erfüllt sie nach 10 s (auch mit KI-Besatzung, Frage 4). Bilanz mit Punkten und Sternen kommt schon in PR A
@@ -643,6 +643,12 @@ nach NRW-Schema). Der Code kennt keine festen Stichwort- oder Maßnahmen-Schlüs
 (`erkunden`, `wasser`, `loeschen`) und nach `gegen` (Gegenmaßnahme je Regel). Umbenennen = nur Daten ändern.
 Fähigkeiten heißen wie in `game/flotte.py` (Session „Echte Flotte“): `loeschen`, `pumpe`, `wasserversorgung`,
 `wasser_transport`, `rettungssatz`, `hubrettung`, `fuehrung` …; Tankgröße `tank_l` je Typ.
+
+**Echte Flotte (#52, umgesetzt):** Fähigkeiten und Tankgröße kommen aus `flotte.TYPEN`. B 1 spielen alle
+Fahrzeuge mit `loeschen` (HLF 20/10, LF 20/10, LF 20 Wald, MLF, TSF-W, TLF, GTLF). Staffeln (MLF, TSF-W) haben
+2 Trupps, TLF 1 Trupp. Die Nachforderung nennt Fähigkeiten statt Typen („1 Löschfahrzeug, 1 Führungsfahrzeug“),
+und die KI-Leitstelle schickt das nächste freie Fahrzeug mit dieser Fähigkeit. Steckt der KI-GF mit allen Trupps
+im Wasser-aus fest, bricht er einen wartenden Angriff für die Wasserversorgung ab.
 
 **Tank je Fahrzeug (umgesetzt):** Der Füllstand steht im Fahrzeug als `v['tank']` (Liter, JSON). Größe je Typ
 (`tank_l`, HLF 20 und LF 20 = 2000 l, KdoW 0). *Leeren:* Jeder löschende Trupp ohne Wasserversorgung zieht
@@ -656,7 +662,7 @@ dieselbe Nachspeise-Logik wie der Hydrant nutzt, nur aus dem eigenen Tank.
 
 **Neue Fahrzeugtypen brauchen nur Daten** – drei Stellen, keine neue Logik:
 
-| Typ | Fähigkeiten (`katalog.FAHRZEUGTYPEN`) | Sitze → Trupps | Wache (Vorschlag) | Wofür |
+| Typ | Fähigkeiten (`flotte.TYPEN`) | Sitze → Trupps | Wache (Vorschlag) | Wofür |
 |---|---|---|---|---|
 | **TLF 3000** | `loeschen`, `pumpe`, `wasser_transport` · `tank_l` 3000 (= 60 s) | 3 → 1 | WB 1 West, WB 4 Ost (Ortsrand, wenig Hydranten) | Wasser für F1/F2 ohne Hydrant, Flächen-/Waldbrand, Wasser-Pendel |
 | **DLK 23-12** | `hubrettung` | 3 → 1 | WB 2 Altstadt | F3 Y: Rettung aus 2. OG, Riegelstellung/Brandbekämpfung von oben |
@@ -665,7 +671,7 @@ dieselbe Nachspeise-Logik wie der Hydrant nutzt, nur aus dem eigenen Tank.
 
 1. `game/engine.py`: `FLEET` je Wache um die Typen ergänzen (heute fest `HLF 20`, `KdoW`, `LF 20` für WB 1–6) –
    eine Liste `(wache, typ, sitze)` statt der festen Dreierschleife. Raum-IDs bleiben `WB-<wache>-<typ ohne Leerzeichen>`.
-2. `game/katalog.py`: Eintrag in `FAHRZEUGTYPEN`, neue Fähigkeiten in `FAEHIGKEIT_TEXT`, Maßnahmen, die sie
+2. `game/flotte.py` (Typ in `TYPEN`) und `game/katalog.py` (`FAEHIGKEIT_TEXT`), Maßnahmen, die sie
    verlangen (z. B. F3 Y „Rettung über Drehleiter“ `braucht: (HUBRETTUNG,)`).
 3. **Grafiken:** `static/img/fahrzeuge/tlf.svg`, `dlk.svg`, `rw.svg`, `elw.svg` im Stil von #19 (Draufsicht,
    gleiche Größe wie `lf.svg`; DLK etwas länger mit Leiterpark), dazu je eine Zeile in `css/fahrzeuge.css` und

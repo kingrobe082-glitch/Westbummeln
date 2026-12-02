@@ -17,8 +17,9 @@ function sceneBrand(mn) {
 // ohne Wasserversorgung, der Hydrant füllt nach, auf der Wache ist er wieder voll.
 function tankText(v) {
   const voll = state?.tank_voll?.[v.kind];
-  if (!voll || typeof v.tank !== 'number') return 'kein Löschwassertank';
-  return `${Math.round(v.tank)} / ${voll} l (${Math.round(v.tank / voll * 100)} %)`;
+  if (!voll) return 'kein Löschwassertank';
+  const tank = typeof v.tank === 'number' ? v.tank : voll;  // volle Tanks schickt der Server nicht mit
+  return `${Math.round(tank)} / ${voll} l (${Math.round(tank / voll * 100)} %)`;
 }
 
 function sceneWasser(mn, vehicleId) {
@@ -125,7 +126,7 @@ function sceneButton(m, mn, vehicle, slots) {
   let lock = '';
   if (vehicle.phase !== 'vorort') lock = 'erst nach Eintreffen';
   else if (vehicle.status !== 4) lock = 'erst Status 4 geben';
-  else if (!slots.info || !m.braucht.every(f => slots.info.faehigkeiten.includes(f))) lock = 'Nur ' + m.typen.join(' oder ');
+  else if (!slots.info || !m.braucht.every(f => slots.info.faehigkeiten.includes(f))) lock = 'Nur ' + m.braucht_text;
   else if (m.hart.length) lock = m.hart[0];
   else if (m.platz === 'fuehrung' ? !slots.fuehrungFrei : slots.truppsFrei <= 0) {
     lock = m.platz === 'fuehrung' ? 'Führung beschäftigt' : 'Kein freier Trupp';
