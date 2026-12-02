@@ -38,7 +38,7 @@
       return;
     }
     try {
-      const x = await api('aao', mode ? {stichwort, incident: mode} : {stichwort, address});
+      const x = await api('aao', mode ? {stichwort, incident: mode} : {stichwort, address, title: $('title').value});
       if (mine !== seq) return;
       current = x.vorschlag;
       extra = [];
@@ -95,7 +95,7 @@
     const free = (state?.vehicles || []).filter(v => v.phase === 'wache' && v.status !== 6 && !v.incident &&
       !listed.has(v.id));
     const extras = extra.map(id => state?.vehicles.find(v => v.id === id)).filter(Boolean).map(v =>
-      ({id: v.id, call: v.call, typ: v.typ || v.kind, einheit: v.einheit || `LZ${v.unit}`, status: 'zusatz'}));
+      ({id: v.id, call: v.call, typ: v.typ || v.kind, einheit: v.einheit || (typeof v.unit === 'number' ? `LZ${v.unit}` : v.unit), status: 'zusatz'}));
     const pflicht = current.fahrzeuge.filter(x => !x.optional);
     const optional = current.fahrzeuge.filter(x => x.optional);
     box.innerHTML =
@@ -147,6 +147,7 @@
 
   $('stichwort').onchange = load;
   $('address').onchange = load;
+  $('title').onchange = load;  // Meldebild bestimmt mit, ob Rettungsdienst nötig ist
   $('aaoCancel').onclick = reset;
   $('incidents').addEventListener('click', e => {
     const b = e.target.closest('[data-stufe]');

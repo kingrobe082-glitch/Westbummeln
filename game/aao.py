@@ -184,7 +184,7 @@ PRESSE_AB = ('B 3', 'VEG 3', 'TH 3', 'ABC 3', 'MANV 2')
 # Alte Stichworte (vor der AAO) → neue. Gespeicherte Räume und der Maßnahmen-Katalog nutzen das.
 ALT = {
     'F1': 'B 1', 'F2': 'B 2', 'F2Y': 'B 2 Y', 'F3': 'B 3', 'F4': 'B 4', 'TH': 'TH 1', 'THY': 'TH Y',
-    'VU': 'TH 2', 'BMA': 'BMA', 'GAS': 'ABC 1', 'THWASSERSCHADEN': 'TH Wasser', 'THOEL': 'TH Öl',
+    'VU': 'TH 1', 'F': 'B 1', 'BMA': 'BMA', 'GAS': 'ABC 1', 'THWASSERSCHADEN': 'TH Wasser', 'THOEL': 'TH Öl',
 }
 
 # ------------------------------------------------------------------ Einsatzbereiche
@@ -385,6 +385,20 @@ def regeln(stichwort):
     return tuple(alle)
 
 
+# Rettungsdienst (game/flotte.py: Einheit RD mit RTW und NEF), wenn die AAO ihn „über die Leitstelle“ verlangt:
+# bei Menschenleben in Gefahr mit Notarzt, beim MANV alles, was da ist.
+RD_EINHEIT = 'RD'
+RD_MANV = {'RTW': 3, 'NEF': 1}
+RD_MIG = {'RTW': 1, 'NEF': 1}
+
+
+def rd_bedarf(stichwort):
+    """RTW/NEF laut AAO ({} ohne Rettungsdienst)."""
+    if stichwort not in STICHWORTE or 'Rettungsdienst' not in meldungen(stichwort):
+        return {}
+    return dict(RD_MANV if stichwort.startswith('MANV') else RD_MIG)
+
+
 def meldungen(stichwort):
     """Virtuelle Kräfte über die Leitstelle (Rettungsdienst, Polizei, Presse …), keine Fahrzeuge."""
     result = []
@@ -457,12 +471,13 @@ def _slots(stichwort, zust):
     return slots, alle_einheiten
 
 
-def vorschlag(stichwort, fahrzeuge, *, ort=None, pos=None, frei=lambda v: True, bereits=(), bevorzugt=None):
+def vorschlag(stichwort, fahrzeuge, *, ort=None, pos=None, frei=lambda v: True, bereits=(), bevorzugt=None, rd=None):
     """Fahrzeuge für ein Stichwort nach AAO.
 
     fahrzeuge: alle Fahrzeuge (dicts mit id, typ/kind, einheit/unit, base). frei(v): alarmierbar?
     bereits: IDs, die schon am Einsatz sind; sie füllen ihre Plätze (Hochstufen alarmiert nur die Differenz).
     bevorzugt(v): bei gleicher Eignung zuerst (z. B. Spielerfahrzeuge).
+    rd: Rettungsdienst {'RTW': n, 'NEF': m}. Gibt es RD-Fahrzeuge, ersetzen sie die Funkmeldung „Rettungsdienst“.
 
     Ergebnis: {'stichwort', 'zustaendig', 'nachbar', 'fahrzeuge': [{id, call, typ, einheit, status, regel,
     optional, hinweis}], 'fehlt': [{regel, hinweis, optional}], 'meldungen': [...]}. status: 'alarmiert' (schon
@@ -478,6 +493,10 @@ def vorschlag(stichwort, fahrzeuge, *, ort=None, pos=None, frei=lambda v: True, 
             standorte.setdefault(einheit_von(v), v['base'])
     zust, nachbar = einsatzbereich(ort, pos, standorte)
     slots, alle_einheiten = _slots(stichwort, zust)
+    for typ, n in (rd or {}).items():
+        slots += [{'einheiten': [RD_EINHEIT], 'typen': [typ], 'norm': [_norm(typ)], 'optional': False,
+                   'bedingung': '', 'quelle': 'Rettungsdienst', 'zustaendig': False,
+                   'regel': f'Rettungsdienst: {typ}'} for _ in range(n)]
     target = pos or standorte.get(zust)
     used = set()
     ergebnis = []
@@ -603,9 +622,12 @@ def vorschlag(stichwort, fahrzeuge, *, ort=None, pos=None, frei=lambda v: True, 
             else:
                 fehlt.append({'regel': slot['regel'], 'hinweis': hinweis, 'optional': False})
 
+    virtuell = meldungen(stichwort)
+    if rd and any(einheit_von(v) == RD_EINHEIT for v in fahrzeuge):
+        virtuell = [m for m in virtuell if m != 'Rettungsdienst']  # fährt als RTW/NEF mit
     return {'stichwort': stichwort, 'name': STICHWORTE[stichwort]['name'], 'zustaendig': zust, 'nachbar': nachbar,
             'hinweis': STICHWORTE[stichwort].get('hinweis', ''), 'fahrzeuge': ergebnis, 'fehlt': fehlt,
-            'meldungen': meldungen(stichwort)}
+            'meldungen': virtuell}
 
 
 def soll(stichwort, fahrzeuge=None, ort=None):
