@@ -21,9 +21,9 @@ def act(r, pid, account, action, now=NOW, developer=False, **data):
     return engine.handle(r, {'action': action, 'id': pid, **data}, account, 'x', developer, now)
 
 
-def test_fleet_has_23_vehicles_on_station(room):
-    # 18 Feuerwehrfahrzeuge, Drehleiter, 3 RTW und 1 NEF
-    assert len(room['vehicles']) == 23
+def test_fleet_has_25_vehicles_on_station(room):
+    # 18 Feuerwehrfahrzeuge, Drehleiter, 3 RTW, 1 NEF und ELW 1/ELW 2
+    assert len(room['vehicles']) == 25
     assert room['vehicles']['WB-1-HLF20']['call'] == 'Florian WB 1 HLF 20'
     assert room['vehicles']['WB-2-DLK23']['call'] == 'Florian WB 2 DLK 23'
     assert [v['kind'] for v in room['vehicles'].values() if v['org'] == 'rd'] == ['RTW', 'RTW', 'RTW', 'NEF']

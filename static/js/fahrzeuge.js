@@ -11,7 +11,8 @@ const WBFahrzeuge = (() => {
   const STEP = 2;
   const seen = new Map();
 
-  const type = v => TYPES[String(v.kind || '').split(' ')[0]] || 'lf';
+  const type = v => /^ELW/.test(String(v.kind || '')) ? (String(v.kind).endsWith('2') ? 'elw2' : 'elw1')
+    : TYPES[String(v.kind || '').split(' ')[0]] || 'lf';
   // Kurzbezeichnung fürs Namensschild, z. B. „1-HLF“.
   const label = v => `${v.unit}-${String(v.kind || '').split(' ')[0]}`;
   const describe = v => `${v.call} – ${PHASES[v.phase] || v.phase}${v.status ? ` (Status ${v.status})` : ''}`;
