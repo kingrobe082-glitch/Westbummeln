@@ -1,0 +1,34 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 260 100" width="260" height="100">
+<!-- HLF 20 (Hilfeleistungslöschfahrzeug) in Seitenansicht, Front nach links. Eigene Zeichnung für Westbummeln. -->
+<defs>
+  <linearGradient id="hl" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f03a30"/><stop offset="1" stop-color="#b81815"/></linearGradient>
+  <linearGradient id="hg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3b4652"/><stop offset="1" stop-color="#1b2229"/></linearGradient>
+  <linearGradient id="hr" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#d9dde1"/><stop offset="1" stop-color="#9aa1a8"/></linearGradient>
+</defs>
+<!-- Steckleiter auf dem Dach -->
+<rect x="92" y="4" width="150" height="5" rx="1" fill="#c7ccd1" stroke="#6d7379"/>
+<path d="M100 4v5M115 4v5M130 4v5M145 4v5M160 4v5M175 4v5M190 4v5M205 4v5M220 4v5M235 4v5" stroke="#6d7379" stroke-width="1.5"/>
+<!-- Blaulichter -->
+<rect x="18" y="5" width="30" height="7" rx="3" fill="#1f3fbf" stroke="#0d1a55"/>
+<rect x="21" y="6.5" width="9" height="4" rx="2" fill="#6fb6ff"/><rect x="36" y="6.5" width="9" height="4" rx="2" fill="#6fb6ff"/>
+<rect x="236" y="9" width="12" height="6" rx="2" fill="#1f3fbf" stroke="#0d1a55"/>
+<!-- Kabine -->
+<path d="M8 70 L10 24 Q11 13 22 13 L84 13 L86 70 Z" fill="url(#hl)" stroke="#5a0a08" stroke-width="2"/>
+<path d="M14 24 Q15 18 22 18 L40 18 L40 40 L13 40 Z" fill="url(#hg)"/>
+<rect x="45" y="18" width="18" height="22" rx="2" fill="url(#hg)"/>
+<rect x="66" y="18" width="16" height="22" rx="2" fill="url(#hg)"/>
+<!-- Aufbau mit Rollläden -->
+<rect x="86" y="10" width="164" height="60" rx="3" fill="url(#hl)" stroke="#5a0a08" stroke-width="2"/>
+<rect x="92" y="16" width="46" height="40" rx="2" fill="url(#hr)"/>
+<rect x="142" y="16" width="46" height="40" rx="2" fill="url(#hr)"/>
+<rect x="192" y="16" width="52" height="40" rx="2" fill="url(#hr)"/>
+<path d="M92 22h46M92 28h46M92 34h46M92 40h46M92 46h46M142 22h46M142 28h46M142 34h46M142 40h46M142 46h46M192 22h52M192 28h52M192 34h52M192 40h52M192 46h52" stroke="#8a9198" stroke-width="1"/>
+<!-- gelb-rote Warnmarkierung -->
+<rect x="8" y="50" width="242" height="5" fill="#f4e400"/>
+<rect x="8" y="62" width="242" height="8" fill="#f2f2f2"/>
+<rect x="9" y="44" width="10" height="5" rx="1" fill="#fff3b0"/>
+<text x="48" y="66" font-family="Arial,Helvetica,sans-serif" font-size="7" font-weight="700" fill="#b81815" text-anchor="middle">HLF 20</text>
+<!-- Räder -->
+<g fill="#1a1a1a"><circle cx="46" cy="74" r="15"/><circle cx="200" cy="74" r="15"/><circle cx="228" cy="74" r="15"/></g>
+<g fill="#b9bec4" stroke="#6d7379" stroke-width="1.5"><circle cx="46" cy="74" r="7"/><circle cx="200" cy="74" r="7"/><circle cx="228" cy="74" r="7"/></g>
+</svg>

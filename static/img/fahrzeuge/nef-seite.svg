@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 230 100" width="230" height="100">
+<!-- NEF (Notarzteinsatzfahrzeug, Kombi/SUV) in Seitenansicht, Front nach links. Eigene Zeichnung für Westbummeln. -->
+<defs>
+  <linearGradient id="nw" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#dfe3e6"/></linearGradient>
+  <linearGradient id="ng" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3b4652"/><stop offset="1" stop-color="#1b2229"/></linearGradient>
+</defs>
+<!-- Blaulichtbalken -->
+<rect x="96" y="2" width="56" height="8" rx="3" fill="#1f3fbf" stroke="#0d1a55" stroke-width="1.5"/>
+<rect x="99" y="3.5" width="18" height="4.5" rx="2" fill="#6fb6ff"/><rect x="131" y="3.5" width="18" height="4.5" rx="2" fill="#6fb6ff"/>
+<!-- Karosserie -->
+<path d="M10 64 L12 50 Q14 42 24 41 L62 37 L84 15 Q88 10 95 10 L208 10 Q218 10 219 19 L221 64 Q221 74 211 74 L20 74 Q10 74 10 64 Z" fill="url(#nw)" stroke="#5c6469" stroke-width="2"/>
+<path d="M68 38 L88 17 Q90 15 94 15 L112 15 L112 38 Z" fill="url(#ng)"/>
+<rect x="117" y="15" width="44" height="23" rx="2" fill="url(#ng)"/>
+<rect x="166" y="15" width="47" height="23" rx="3" fill="url(#ng)"/>
+<path d="M114 15 L114 62 M163 15 L163 62" stroke="#9aa1a8" stroke-width="1.5"/>
+<!-- rot-gelbe Warnmarkierung -->
+<rect x="13" y="47" width="207" height="7" fill="#e3271b"/>
+<path d="M40 54h10l-5 -7h-10zM70 54h10l-5 -7h-10zM100 54h10l-5 -7h-10zM130 54h10l-5 -7h-10zM160 54h10l-5 -7h-10zM190 54h10l-5 -7h-10z" fill="#f4e400"/>
+<rect x="12" y="43" width="10" height="5" rx="1" fill="#fff3b0"/>
+<text x="116" y="68" font-family="Arial,Helvetica,sans-serif" font-size="8" font-weight="700" fill="#e3271b" text-anchor="middle">NOTARZT</text>
+<!-- Räder -->
+<g fill="#1a1a1a"><circle cx="50" cy="74" r="16"/><circle cx="183" cy="74" r="16"/></g>
+<g fill="#b9bec4" stroke="#6d7379" stroke-width="1.5"><circle cx="50" cy="74" r="8"/><circle cx="183" cy="74" r="8"/></g>
+</svg>
