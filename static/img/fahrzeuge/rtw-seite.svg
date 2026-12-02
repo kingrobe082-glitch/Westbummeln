@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 560 250" width="560" height="250">
+<!-- RTW (Rettungswagen) – Seitenansicht im Stil des LF-20-Fotos, Front nach links. Eigene Zeichnung für Westbummeln. -->
+<defs>
+<linearGradient id="red" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f0302a"/><stop offset=".55" stop-color="#d8141b"/><stop offset="1" stop-color="#b30f15"/></linearGradient>
+<linearGradient id="white" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#dcdad3"/></linearGradient>
+<linearGradient id="glass" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#3a4550"/><stop offset=".5" stop-color="#232a31"/><stop offset="1" stop-color="#101418"/></linearGradient>
+<linearGradient id="shutter" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#e3e6e8"/><stop offset="1" stop-color="#a9afb4"/></linearGradient>
+<linearGradient id="alu" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#e6e9eb"/><stop offset="1" stop-color="#8f969c"/></linearGradient>
+<radialGradient id="rim" cx=".45" cy=".4" r=".6"><stop offset="0" stop-color="#eef0f2"/><stop offset=".7" stop-color="#a8aeb3"/><stop offset="1" stop-color="#6c7378"/></radialGradient>
+<radialGradient id="blue" cx=".5" cy=".4" r=".6"><stop offset="0" stop-color="#d6ecff"/><stop offset=".45" stop-color="#3b8dff"/><stop offset="1" stop-color="#1238a8"/></radialGradient>
+</defs>
+<rect x="30" y="186" width="500" height="18" fill="#1d2024"/>
+<rect x="196" y="28" width="350" height="172" rx="8" fill="url(#white)" stroke="#9a978f" stroke-width="2.5"/>
+<rect x="420" y="48" width="80" height="44" rx="4" fill="url(#glass)"/>
+<path d="M20 200 L22 122 Q26 96 52 84 L96 60 L196 60 L196 200 Z" fill="url(#white)" stroke="#9a978f" stroke-width="2.5"/>
+<path d="M40 116 Q44 96 62 88 L100 70 L118 70 L118 116 Z" fill="url(#glass)"/><rect x="126" y="70" width="60" height="46" rx="3" fill="url(#glass)"/>
+<rect x="10" y="162" width="40" height="34" rx="4" fill="#d6d3cb" stroke="#9a978f"/><rect x="16" y="166" width="14" height="9" rx="2" fill="#fff8d8"/>
+<rect x="20" y="148" width="526" height="14" fill="#d8141b"/>
+<path d="M34 162 l16 0 l-9 -14 l-16 0 z" fill="#e9f700"/>
+<path d="M70 162 l16 0 l-9 -14 l-16 0 z" fill="#e9f700"/>
+<path d="M106 162 l16 0 l-9 -14 l-16 0 z" fill="#e9f700"/>
+<path d="M142 162 l16 0 l-9 -14 l-16 0 z" fill="#e9f700"/>
+<path d="M178 162 l16 0 l-9 -14 l-16 0 z" fill="#e9f700"/>
+<path d="M214 162 l16 0 l-9 -14 l-16 0 z" fill="#e9f700"/>
+<path d="M250 162 l16 0 l-9 -14 l-16 0 z" fill="#e9f700"/>
+<path d="M286 162 l16 0 l-9 -14 l-16 0 z" fill="#e9f700"/>
+<path d="M322 162 l16 0 l-9 -14 l-16 0 z" fill="#e9f700"/>
+<path d="M358 162 l16 0 l-9 -14 l-16 0 z" fill="#e9f700"/>
+<path d="M394 162 l16 0 l-9 -14 l-16 0 z" fill="#e9f700"/>
+<path d="M430 162 l16 0 l-9 -14 l-16 0 z" fill="#e9f700"/>
+<path d="M466 162 l16 0 l-9 -14 l-16 0 z" fill="#e9f700"/>
+<rect x="20" y="166" width="526" height="7" fill="#e9f700"/>
+<rect x="196" y="40" width="350" height="6" fill="#e9f700"/>
+<g transform="translate(300 92)" fill="#1f5fbf"><rect x="-6" y="-24" width="12" height="48"/><rect x="-6" y="-24" width="12" height="48" transform="rotate(60)"/><rect x="-6" y="-24" width="12" height="48" transform="rotate(-60)"/></g>
+<text x="418" y="138" font-family="Arial,Helvetica,sans-serif" font-size="18" font-weight="900" font-style="italic" fill="#d8141b" text-anchor="middle">RETTUNGSDIENST</text>
+<text x="150" y="138" font-family="Arial,Helvetica,sans-serif" font-size="16" font-weight="900" font-style="italic" fill="#d8141b" text-anchor="middle">RTW</text>
+<g transform="translate(372 66) scale(1.1)"><path d="M0 0h22v16q0 10-11 14q-11-4-11-14z" fill="#fff" stroke="#9aa0a6" stroke-width="1"/><path d="M2 2h8v14h-8z" fill="#e9c400"/><path d="M12 2h8v14h-8z" fill="#2f8f3a"/><path d="M16 3l3 6h-2l2 5h-6l2-5h-2z" fill="#1b5e20"/><path d="M1 19q5-3 10 0t10 0v2q-5 3-10 0t-10 0z" fill="#2a74c9"/></g>
+<rect x="70" y="46" width="60" height="14" rx="5" fill="#0f2a7a"/><rect x="73" y="48" width="54" height="9" rx="4" fill="url(#blue)"/><ellipse cx="100.0" cy="53.0" rx="42" ry="14" fill="#4aa3ff" opacity=".18"/>
+<rect x="500" y="14" width="40" height="13" rx="5" fill="#0f2a7a"/><rect x="503" y="16" width="34" height="8" rx="4" fill="url(#blue)"/><ellipse cx="520.0" cy="20.5" rx="28" ry="13" fill="#4aa3ff" opacity=".18"/>
+<path d="M65 220 L69 202 A41 41 0 0 1 151 202 L155 220" fill="none" stroke="#e3e0d8" stroke-width="10" stroke-linejoin="round"/><path d="M74 220 L74 202 A36 36 0 0 1 146 202 L146 220 Z" fill="#0e1012"/><circle cx="110" cy="202" r="34" fill="#1b1d1f"/><circle cx="110" cy="202" r="30" fill="none" stroke="#2c2f32" stroke-width="3"/><circle cx="110" cy="202" r="19.7" fill="url(#rim)" stroke="#5d6469" stroke-width="1.5"/><circle cx="123.0" cy="202.0" r="2.2" fill="#5d6469"/><circle cx="120.5" cy="209.6" r="2.2" fill="#5d6469"/><circle cx="114.0" cy="214.4" r="2.2" fill="#5d6469"/><circle cx="106.0" cy="214.4" r="2.2" fill="#5d6469"/><circle cx="99.5" cy="209.6" r="2.2" fill="#5d6469"/><circle cx="97.0" cy="202.0" r="2.2" fill="#5d6469"/><circle cx="99.5" cy="194.4" r="2.2" fill="#5d6469"/><circle cx="106.0" cy="189.6" r="2.2" fill="#5d6469"/><circle cx="114.0" cy="189.6" r="2.2" fill="#5d6469"/><circle cx="120.5" cy="194.4" r="2.2" fill="#5d6469"/><circle cx="110" cy="202" r="6.8" fill="#454b50"/>
+<path d="M405 220 L409 202 A41 41 0 0 1 491 202 L495 220" fill="none" stroke="#e3e0d8" stroke-width="10" stroke-linejoin="round"/><path d="M414 220 L414 202 A36 36 0 0 1 486 202 L486 220 Z" fill="#0e1012"/><circle cx="450" cy="202" r="34" fill="#1b1d1f"/><circle cx="450" cy="202" r="30" fill="none" stroke="#2c2f32" stroke-width="3"/><circle cx="450" cy="202" r="19.7" fill="url(#rim)" stroke="#5d6469" stroke-width="1.5"/><circle cx="463.0" cy="202.0" r="2.2" fill="#5d6469"/><circle cx="460.5" cy="209.6" r="2.2" fill="#5d6469"/><circle cx="454.0" cy="214.4" r="2.2" fill="#5d6469"/><circle cx="446.0" cy="214.4" r="2.2" fill="#5d6469"/><circle cx="439.5" cy="209.6" r="2.2" fill="#5d6469"/><circle cx="437.0" cy="202.0" r="2.2" fill="#5d6469"/><circle cx="439.5" cy="194.4" r="2.2" fill="#5d6469"/><circle cx="446.0" cy="189.6" r="2.2" fill="#5d6469"/><circle cx="454.0" cy="189.6" r="2.2" fill="#5d6469"/><circle cx="460.5" cy="194.4" r="2.2" fill="#5d6469"/><circle cx="450" cy="202" r="6.8" fill="#454b50"/>
+</svg>
