@@ -6,6 +6,7 @@ gemeldet; die Meldungen gehen unverändert an das Frontend.
 
 Die Logik stammt aus dem alten server.py; Welle 2C hat Fahrzeiten, Einsatzliste und KI-Übernahme korrigiert.
 """
+import itertools
 import json
 import random
 import secrets
@@ -53,14 +54,14 @@ ALT_IDS = {
 # Straßenpositionen wurden anhand der vom Spieler gelieferten Karte bestimmt.
 PLACES = [
     ('Hauptstraße', .39, .53), ('Marktplatz', .41, .65), ('Schulstraße', .59, .38),
-    ('Waldstraße', .28, .19), ('Dorfstraße', .56, .85), ('Nelkenweg', .77, .51),
+    ('Waldstraße', .28, .19), ('Dorfstraße', .575, .832), ('Nelkenweg', .77, .51),
     ('Mathias-Berg-Straße', .75, .59), ('Robin-Hof-Straße', .77, .69), ('Werkstraße', .86, .86),
-    ('Buchenstraße', .92, .52), ('Eichenstraße', .37, .23), ('Bachstraße', .34, .84),
+    ('Buchenstraße', .92, .52), ('Eichenstraße', .37, .23), ('Bachstraße', .335, .765),
     ('Flurstraße', .69, .26), ('Tannenweg', .87, .32), ('Ahornallee', .91, .39),
     ('Kreuzbergstraße', .82, .20), ('Jägerstraße', .215, .36), ('Scheunenweg', .51, .25),
     ('Blütenstraße', .35, .29), ('Sportplatzring', .32, .39), ('Kirchstraße', .56, .58),
     ('Rosenstraße', .49, .65), ('Sonnenstraße', .55, .68), ('Mozartweg', .91, .69),
-    ('Uferstraße', .43, .85), ('Mühlenweg', .29, .87), ('Gartenweg', .32, .94),
+    ('Uferstraße', .43, .818), ('Mühlenweg', .29, .87), ('Gartenweg', .32, .94),
     ('Wiesenstraße', .34, .985), ('Bummelbachweg', .51, .93), ('Dorflick', .69, .94),
     ('Bürgerstraße', .63, .92), ('Forstweg', .38, .09), ('Feldweg', .74, .10),
     ('Am Rathauspark', .32, .70), ('Erlenstraße', .92, .60),
@@ -78,12 +79,16 @@ RETURN_DELAY = 60
 SNAPSHOT_CLOSED = 20  # so viele abgeschlossene Einsätze sieht das Frontend
 KEEP_CLOSED = 50  # so viele abgeschlossene Einsätze bleiben im Speicher
 WEATHER = ['Sonnig', 'Bewölkt', 'Regen', 'Nebel', 'Windig']
-TRAVEL_TIME = {'Sonnig': 12, 'Bewölkt': 13, 'Regen': 17, 'Nebel': 20, 'Windig': 15}
-# Fahrten folgen dem Straßennetz (game.strassen). TRAVEL_TIME gilt für eine mittellange Route
-# (Mittel über alle Wachen und Einsatzorte); kürzere und längere Routen dauern anteilig kürzer oder
-# länger, aber höchstens halb bzw. doppelt so lange, damit das Spiel nicht zäh wird.
-ROUTE_REFERENCE = .9
-ROUTE_FACTOR = (.5, 2)
+# Fahrzeit = Ausrückzeit + Summe(Abschnittslänge / Geschwindigkeit der Straßenklasse) × Wetterfaktor.
+# Geschwindigkeiten je Klasse: game.strassen.SPEED. Weg und Fahrzeit stehen beim Alarm fest.
+DEPARTURE_TIME = 3  # Sekunden vom Alarm bis zur Abfahrt (nur Anfahrt, nicht Rückfahrt)
+WEATHER_SLOWDOWN = {'Sonnig': 1, 'Bewölkt': 1.05, 'Regen': 1.25, 'Nebel': 1.4, 'Windig': 1.1}
+MUD_SLOWDOWN = 1.5  # Feld- und Schotterwege bei Regen zusätzlich (matschig)
+# Tempo je Fahrzeugart (Grafik aus game/flotte.py): kleine Führungs- und Notarztfahrzeuge sind wendiger,
+# schwere Tank- und Wechselladerfahrzeuge etwas langsamer. Alle anderen 1.
+KIND_SPEED = {'kdow': 1.15, 'nef': 1.15, 'rtw': 1.1, 'elw1': 1.1, 'tlf': .9, 'wlf': .9, 'atv': .8}
+TOW_SLOWDOWN = 1.15  # Gespann (Zugfahrzeug mit Anhänger oder Abrollbehälter) fährt langsamer
+LEGACY_TRAVEL_TIME = 12  # Fahrten aus sehr alten Räumen ohne phase_until
 WORK_FACTOR = {'Sonnig': 1, 'Bewölkt': 1, 'Regen': .85, 'Nebel': .8, 'Windig': .9}
 # KI-Leitstelle (ohne menschliche Leitstelle). Die AI_*-Werte überschreibt westbummeln/settings.py per Env.
 # Abstand zwischen zwei Einsätzen: Zufall zwischen MIN und MAX Sekunden, geteilt durch (1 + freie GF-Fahrzeuge).
@@ -327,17 +332,9 @@ def _zug_types(v):
     return ' oder '.join(flotte.TYPEN.get(v.get('kind'), {}).get('zug', [])) or 'Zugfahrzeug'
 
 
-def _route_via(start, via, target):
-    """Straßenweg start → via → target (Zugfahrzeug holt den Anhänger an dessen Standort ab)."""
-    if tuple(start) == tuple(via):
-        return strassen.route(start, target)
-    first, second = strassen.route(start, via), strassen.route(via, target)
-    return first + second[1:]
-
-
 def _follow(towed, zug):
     """Der Anhänger fährt dieselbe Fahrt wie sein Zugfahrzeug (eine Route, gleiche Ankunft)."""
-    for key in ('phase', 'phase_at', 'phase_until', 'phase_from', 'phase_to', 'phase_route'):
+    for key in ('phase', 'phase_at', 'phase_until', 'phase_from', 'phase_to', 'phase_route', 'phase_times'):
         if key in zug:
             towed[key] = zug[key]
         else:
@@ -460,13 +457,15 @@ def alarm(r, inc, v, now, zug=None):
 
 
 def _depart(r, v, inc, now):
-    """Ausrücken zur Einsatzstelle mit Status 3; ein angekoppelter Anhänger fährt mit."""
+    """Ausrücken zur Einsatzstelle mit Status 3 über den schnellsten Weg; ein angekoppelter Anhänger fährt mit.
+
+    Steht der Anhänger an einem anderen Standort, holt das Zugfahrzeug ihn dort ab (ab da als Gespann)."""
     towed = r['vehicles'].get(v.get('towing') or '')
     if towed:
-        route = _route_via(v['base'], towed['base'], inc['pos'])
+        legs = [(v['base'], towed['base'], False), (towed['base'], inc['pos'], True)]
     else:
-        route = strassen.route(v['base'], inc['pos'])
-    _start_trip(v, 'anfahrt', route, trip_duration(r, route), now)
+        legs = [(v['base'], inc['pos'], False)]
+    _start_trip(v, 'anfahrt', *plan_legs(r, v, legs, departure_time(v)), now)
     v['status'] = 3
     v.pop('alarmed_at', None)
     if towed:
@@ -474,42 +473,104 @@ def _depart(r, v, inc, now):
         towed['status'] = 3
 
 
-def trip_duration(r, route):
-    """Fahrzeit in Sekunden für eine Route, abhängig vom aktuellen Wetter."""
-    factor = strassen.length(route) / ROUTE_REFERENCE
-    return travel_time(r) * min(ROUTE_FACTOR[1], max(ROUTE_FACTOR[0], factor))
+def departure_time(v):
+    """Ausrückzeit: Bei Spielerfahrzeugen rückt der GF selbst aus (Status 3), dann geht es sofort los."""
+    return 0 if _manual(v) else DEPARTURE_TIME
 
 
-def _start_trip(v, phase, route, duration, now):
-    """Fahrt entlang route beginnen. Weg und Ankunftszeit stehen ab jetzt fest; ein Wetterwechsel ändert sie nicht."""
+def drive_slowdown(r):
+    """Wetterfaktor auf alle Fahrzeiten (1 = sonnig)."""
+    return WEATHER_SLOWDOWN.get(r['weather'], 1)
+
+
+def kind_speed(v):
+    """Tempofaktor der Fahrzeugart (1 = Löschfahrzeug)."""
+    return KIND_SPEED.get(flotte.TYPEN.get(v.get('kind'), {}).get('grafik'), 1)
+
+
+def drive_speeds(r, v=None, towing=False):
+    """Meter pro Sekunde je Straßenklasse für dieses Fahrzeug beim aktuellen Wetter (towing: als Gespann)."""
+    factor = (kind_speed(v) if v else 1) / drive_slowdown(r) / (TOW_SLOWDOWN if towing else 1)
+    speeds = {road: speed * factor for road, speed in strassen.SPEED.items()}
+    if r['weather'] == 'Regen':
+        speeds['weg'] /= MUD_SLOWDOWN
+    return speeds
+
+
+def plan_legs(r, v, legs, departure=0):
+    """Schnellster Weg über mehrere Etappen [(start, ziel, als_gespann), …]: (Punkte, Sekunden ab Alarm je Punkt).
+
+    So holt ein Zugfahrzeug einen Anhänger an dessen Standort ab und fährt ab dort langsamer weiter."""
+    legs = [leg for leg in legs if tuple(leg[0]) != tuple(leg[1])] or legs[:1]
+    route, times = [], []
+    for start, target, towing in legs:
+        points, seconds = strassen.plan(start, target, drive_speeds(r, v, towing))
+        offset = times[-1] if times else departure
+        if route:
+            points, seconds = points[1:], seconds[1:]
+        route += points
+        times += [round(offset + t, 2) for t in seconds]
+    return route, times
+
+
+def plan_trip(r, v, start, target, departure=0):
+    """Schnellster Weg von start nach target: (Punkte, Sekunden ab Alarm je Punkt); mit Anhänger als Gespann."""
+    return plan_legs(r, v, [(start, target, bool(v and v.get('towing')))], departure)
+
+
+def eta(r, v, target):
+    """Voraussichtliche Fahrzeit in Sekunden von der Wache zu target (inklusive Ausrückzeit).
+
+    Für Anhänger und Abrollbehälter die Fahrt des Zugfahrzeugs, das sie abholen würde; None ohne freies."""
+    if is_kfz(v):
+        return plan_trip(r, v, v['base'], target, departure_time(v))[1][-1]
+    zug = free_zug(r, v)
+    if not zug:
+        return None
+    legs = [(zug['base'], v['base'], False), (v['base'], target, True)]
+    return plan_legs(r, zug, legs, departure_time(zug))[1][-1]
+
+
+def _start_trip(v, phase, route, times, now):
+    """Fahrt entlang route beginnen. times[i]: Sekunden ab now, zu denen route[i] erreicht wird.
+
+    Weg, Tempo je Abschnitt und Ankunftszeit stehen ab jetzt fest; ein Wetterwechsel ändert sie nicht."""
     v.pop('released_at', None)
-    v.update(phase=phase, phase_at=now, phase_until=now + duration, phase_from=list(route[0]),
-             phase_to=list(route[-1]), phase_route=route)
+    v.update(phase=phase, phase_at=now, phase_until=now + times[-1], phase_from=list(route[0]),
+             phase_to=list(route[-1]), phase_route=route, phase_times=times)
 
 
 def _stop(v, phase, pos, now):
     v.update(phase=phase, phase_at=now, phase_until=now, phase_from=list(pos), phase_to=list(pos))
     v.pop('phase_route', None)
+    v.pop('phase_times', None)
 
 
-def _trip_share(v, now):
-    """Zurückgelegter Anteil der laufenden Fahrt (0–1) nach der Zeit."""
-    duration = v.get('phase_until', v['phase_at']) - v['phase_at']
-    return 1 if duration <= 0 else min(1, max(0, (now - v['phase_at']) / duration))
+def _timeline(v):
+    """Weg und Zeitplan (Sekunden ab phase_at) der laufenden Fahrt.
+
+    Fahrten aus älteren Räumen ohne phase_times laufen gleichmäßig über die Strecke, ganz alte ohne
+    Route gerade von phase_from nach phase_to."""
+    route = v.get('phase_route')
+    if not route or len(route) < 2:
+        start = v.get('phase_from') or list(v['base'])
+        route = [start, v.get('phase_to') or start]
+    times = v.get('phase_times')
+    if times and len(times) == len(route):
+        return route, times
+    span = max(0, v.get('phase_until', v['phase_at']) - v['phase_at'])
+    total = strassen.length(route)
+    times, walked = [0], 0
+    for a, b in itertools.pairwise(route):
+        walked += strassen.distance(a, b)
+        times.append(span * walked / total if total else span)
+    return route, times
 
 
 def vehicle_position(v, now):
-    """Position auf der Karte (0–1) zum Zeitpunkt now.
-
-    Entlang phase_route, falls vorhanden; Fahrten aus älteren Räumen ohne Route linear zwischen
-    phase_from und phase_to."""
-    share = _trip_share(v, now)
-    route = v.get('phase_route')
-    if route and len(route) > 1:
-        return strassen.along(route, share)[0]
-    start = v.get('phase_from') or list(v['base'])
-    target = v.get('phase_to') or start
-    return [start[0] + (target[0] - start[0]) * share, start[1] + (target[1] - start[1]) * share]
+    """Position auf der Karte (0–1) zum Zeitpunkt now, entlang des Wegs mit dem Tempo je Abschnitt."""
+    route, times = _timeline(v)
+    return strassen.at_time(route, times, now - v['phase_at'])[0]
 
 
 def _distance(a, b):
@@ -664,10 +725,6 @@ def ai_group_leaders(r, now):
     return changed
 
 
-def travel_time(r):
-    return TRAVEL_TIME.get(r['weather'], 12)
-
-
 def weather_work_factor(r):
     return WORK_FACTOR.get(r['weather'], 1)
 
@@ -693,8 +750,8 @@ def update(r, now=None):
     for v in r['vehicles'].values():
         if v['phase'] not in ('anfahrt', 'rueckfahrt'):
             continue
-        # Fahrten aus älteren Räumen ohne phase_until enden wie früher nach der aktuellen Fahrzeit.
-        if now < v.get('phase_until', v['phase_at'] + travel_time(r)):
+        # Fahrten aus sehr alten Räumen ohne phase_until enden nach der alten Pauschale.
+        if now < v.get('phase_until', v['phase_at'] + LEGACY_TRAVEL_TIME):
             continue
         # Anhänger und Abrollbehälter melden sich nicht selbst; sie kommen mit ihrem Zugfahrzeug an.
         talk = is_kfz(v)
@@ -859,35 +916,31 @@ def _return_waiting(r, now):
 def _send_home(r, v, now):
     """Rückfahrt ab der aktuellen Position.
 
-    Bricht die Anfahrt ab, fährt das Fahrzeug den bisherigen Weg zurück und braucht dafür anteilig
-    so lange, wie es schon unterwegs war. Vom Einsatzort aus geht es über den kürzesten Weg heim."""
-    route = v.get('phase_route')
-    if v['phase'] == 'anfahrt' and route and len(route) > 1:
-        share = _trip_share(v, now)
-        _, walked = strassen.along(route, share)
-        back = walked[::-1] if len(walked) > 1 else [walked[0], walked[0]]
-        duration = trip_duration(r, route) * (strassen.length(walked) / (strassen.length(route) or 1))
-    elif v['phase'] == 'anfahrt':
-        # Anfahrt aus einem älteren Raum ohne Route: wie früher gerade zurück.
-        start = vehicle_position(v, now)
-        base = list(v['base'])
-        full = _distance(v.get('phase_to') or start, base)
-        back = [start, base]
-        duration = travel_time(r) * (_distance(start, base) / full if full else 1)
-    else:
-        back = strassen.route(vehicle_position(v, now), v['base'])
-        duration = trip_duration(r, back)
+    Bricht die Anfahrt ab, fährt das Fahrzeug den bisherigen Weg zurück, mit demselben Tempo je
+    Abschnitt, braucht also so lange, wie es schon gefahren ist. Vom Einsatzort aus geht es über
+    den schnellsten Weg heim (ohne Ausrückzeit)."""
     towed = r['vehicles'].get(v.get('towing') or '')
-    if towed and tuple(towed['base']) != tuple(v['base']):
-        # Fremder Anhänger (Abrollbehälter eines LZ auf dem WLF des FTZ): erst dort abstellen, dann heim.
+    if v['phase'] == 'anfahrt':
+        route, times = _timeline(v)
+        elapsed = min(times[-1], max(times[0], now - v['phase_at']))
+        here, walked = strassen.at_time(route, times, elapsed)
+        passed = times[:len(walked) - 1]  # Zeitpunkte der schon erreichten Wegpunkte
+        back = walked[::-1]
+        back_times = [0] + [round(elapsed - t, 2) for t in reversed(passed)]
+        if len(back) == 1:
+            back, back_times = [here, here], [0, 0]
+    else:
         start = vehicle_position(v, now)
-        drop = strassen.route(start, towed['base'])
-        _start_trip(towed, 'rueckfahrt', drop, trip_duration(r, drop), now)
-        towed['status'] = 1
-        back = _route_via(start, towed['base'], v['base'])
-        duration = trip_duration(r, back)
-        towed = None
-    _start_trip(v, 'rueckfahrt', back, duration, now)
+        if towed and tuple(towed['base']) != tuple(v['base']):
+            # Fremder Anhänger (Abrollbehälter eines LZ auf dem WLF des FTZ): erst dort abstellen, dann heim.
+            drop = plan_legs(r, v, [(start, towed['base'], True)])
+            _start_trip(towed, 'rueckfahrt', *drop, now)
+            towed['status'] = 1
+            back, back_times = plan_legs(r, v, [(start, towed['base'], True), (towed['base'], v['base'], False)])
+            towed = None
+        else:
+            back, back_times = plan_trip(r, v, start, v['base'])
+    _start_trip(v, 'rueckfahrt', back, back_times, now)
     if not _manual(v):
         v['status'] = 1
     if towed:
@@ -897,14 +950,19 @@ def _send_home(r, v, now):
 
 def _snapshot_incident(r, inc):
     if not inc['closed']:
-        return {**inc, **einsaetze.info(inc), 'need': needed_vehicles(inc), 'ai_crew_block': ai_crew_block(r, inc)}
+        # Voraussichtliche Fahrzeit je freiem Fahrzeug, damit die Leitstelle beim Alarmieren abwägen kann.
+        etas = {v['id']: round(t) for v in r['vehicles'].values() if _free(v)
+                and (t := eta(r, v, inc['pos'])) is not None}
+        return {**inc, **einsaetze.info(inc), 'need': needed_vehicles(inc), 'ai_crew_block': ai_crew_block(r, inc),
+                'eta': etas}
     return {**{key: value for key, value in inc.items() if key != 'sections'}, **einsaetze.info(inc)}
 
 
 # Felder, die das Frontend für ein Fahrzeug auf der Wache nicht braucht (Position = Wache).
-_AT_STATION = ('phase_at', 'phase_from', 'phase_to', 'phase_until', 'phase_route', 'unattended_since')
+_AT_STATION = ('phase_at', 'phase_from', 'phase_to', 'phase_until', 'phase_route', 'phase_times',
+               'unattended_since')
 # Ein angehängter Anhänger fährt die Route seines Zugfahrzeugs; das Frontend zeichnet ihn am Zugfahrzeug.
-_TOWED = ('phase_from', 'phase_to', 'phase_route')
+_TOWED = ('phase_from', 'phase_to', 'phase_route', 'phase_times')
 
 
 def _snapshot_vehicle(v, full):
@@ -942,7 +1000,7 @@ def snapshot(r, now=None, fleet_rev=None):
         'roles': r['roles'],
         'weather': r['weather'],
         'weather_mode': r['weather_mode'],
-        'travel_time': travel_time(r),
+        'drive_slowdown': drive_slowdown(r),
         'work_factor': weather_work_factor(r),
         'complete_min': COMPLETE_MIN,
         'complete_all': COMPLETE_ALL,
