@@ -44,7 +44,7 @@ header .small{margin-top:1px}
 #notice{color:var(--warn);min-height:22px;padding:2px 16px 0;font-size:13px}
 
 /* Raster */
-main{max-width:1650px;margin:auto;padding:0 10px 10px;display:grid;grid-template-columns:minmax(0,1.3fr) minmax(350px,1fr);gap:10px;align-items:start;grid-auto-flow:row dense}
+main{max-width:1920px;margin:auto;padding:0 10px 10px;display:grid;grid-template-columns:minmax(0,2fr) minmax(350px,1fr);gap:10px;align-items:start;grid-auto-flow:row dense}
 .wide,.panel.wide,#dashboard,#radioPanel{grid-column:1/-1}
 #mapPanel,#incidentsPanel{grid-column:1}
 #vehiclesPanel,#controlPanel{grid-column:2}
