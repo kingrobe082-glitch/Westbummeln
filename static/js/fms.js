@@ -61,11 +61,26 @@ const WBFms = (() => {
     }).join('');
   }
 
-  // Liste der offenen Sprechwünsche für die Leitstelle.
-  function requests(state) {
-    const open = state.vehicles.filter(v => v.speak).sort((a, b) => a.speak - b.speak);
+  // ELW mit Spieler, der die Gesamteinsatzleitung des Einsatzes dieses Fahrzeugs hat (nicht für den ELW selbst).
+  // Dann spricht das Fahrzeug mit dem ELW statt mit der Leitstelle (game/engine.py, _speaks_to_elw).
+  function elwFor(state, v) {
+    const inc = state.incidents.find(i => i.id === v.incident && !i.closed);
+    const elw = inc && state.vehicles.find(x => x.id === inc.leitung && x.incident === inc.id);
+    return elw && elw.id !== v.id && elw.owner ? elw : null;
+  }
+
+  // Leitet der Spieler me diesen Einsatz mit einem ELW?
+  function leads(state, me, inc) {
+    const player = state.players.find(p => p.id === me);
+    const elw = player && state.vehicles.find(v => v.id === player.vehicle);
+    return Boolean(elw && inc.leitung === elw.id && elw.incident === inc.id);
+  }
+
+  // Liste der offenen Sprechwünsche (für die Leitstelle oder, gefiltert, für einen ELW).
+  function requests(state, filter = () => true, title = 'Sprechwünsche (Status 5)') {
+    const open = state.vehicles.filter(v => v.speak && filter(v)).sort((a, b) => a.speak - b.speak);
     if (!open.length) return '';
-    return '<h3>Sprechwünsche (Status 5)</h3>' + open.map(v => {
+    return `<h3>${escape(title)}</h3>` + open.map(v => {
       const owner = state.players.find(p => p.id === v.owner);
       return `<div class="speakItem"><span class="fms" data-fms="5">5</span> <b>${escape(v.call)}</b>` +
         `${owner ? ` <span class="small">${escape(owner.name)}</span>` : ''}` +
@@ -86,5 +101,5 @@ const WBFms = (() => {
     firstRender = false;
   }
 
-  return {blocked, hint, buttons, requests, signals};
+  return {blocked, hint, buttons, requests, signals, elwFor, leads};
 })();
