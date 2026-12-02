@@ -99,7 +99,8 @@ def test_nur_f1_bekommt_massnahmen():
 
 
 @pytest.mark.parametrize('titel, variante', [
-    ('F1 · Mülltonnenbrand', 'muelltonne'), ('F1 · Gartenhütte', 'gartenhuette'), ('F1 · PKW-Brand', 'pkw'),
+    ('F1 · Mülltonnenbrand', 'muelltonne'), ('F1 · Mülleimerbrand', 'muelltonne'), ('F1 · Gartenhütte', 'gartenhuette'),
+    ('F1 · PKW-Brand', 'pkw'),
 ])
 def test_variante_aus_titel(titel, variante):
     assert engine.new_incident(titel, 'Marktplatz', [.41, .65], 'x', NOW)['mn']['variante'] == variante
@@ -263,6 +264,17 @@ def test_stichwort_nach_aao():
     assert massnahmen.stichwort_aus_titel('F1 · Kleinbrand') == 'B 1'  # alter Titel (vor #51)
     assert massnahmen.stichwort_aus_titel('F2 · Wohnungsbrand') == ''  # B 2 hat noch keinen Katalog
     assert massnahmen.stichwort_aus_titel('TH 1 · Ölspur') == ''
+
+
+def test_gespeicherter_raum_mit_altem_katalog_schluessel(room):
+    ls, gf, inc, v, t = f1_vor_ort(room)
+    inc['mn']['katalog'] = inc['stichwort'] = 'F1'  # Raum von vor der AAO-Umstellung
+    laufen(room, t + 1, t + 2)
+    assert inc['mn']['katalog'] == 'B 1' and inc['stichwort'] == 'B 1'
+    inc['mn']['katalog'] = 'XY 9'  # Katalog-Eintrag gibt es nicht mehr
+    laufen(room, t + 3, t + 4)
+    assert 'mn' not in inc and inc['working']  # weiter mit dem Fortschrittsbalken
+    engine.snapshot(room, t + 4)
 
 
 # ------------------------------------------------------------ Regeln und Rechte

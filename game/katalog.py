@@ -71,7 +71,8 @@ KATALOG = {
                        'aao': ['HLF 20', 'LF 20', 'KdoW'], 'ziel': 'Carport/Wohnhaus'},
         # Varianten: zufällig beim Anlegen (oder aus dem Titel), Erkunden deckt sie auf.
         'varianten': {
-            'muelltonne': {'name': 'Mülltonne', 'brand': 10, 'titel': ('mülltonne', 'container'),
+            'muelltonne': {'name': 'Mülltonne', 'brand': 10,
+                           'titel': ('mülltonne', 'mülleimer', 'papierkorb', 'container'),
                            'meldung': 'Mülltonne brennt frei stehend, keine Ausbreitung.'},
             'gartenhuette': {'name': 'Gartenhütte', 'brand': 25, 'titel': ('gartenhütte', 'schuppen'),
                              'meldung': 'Gartenhütte brennt in voller Ausdehnung, Hecke zum Wohnhaus.'},

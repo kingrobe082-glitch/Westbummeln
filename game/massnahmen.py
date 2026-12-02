@@ -89,7 +89,21 @@ def _variante(inc, eintrag, seed):
 
 
 def ist_katalog(inc):
-    return 'mn' in inc
+    """Hat der Einsatz Maßnahmen? Gespeicherte Räume mit altem Katalog-Schlüssel (z. B. 'F1') werden umgeschrieben;
+    ist der Schlüssel gar nicht mehr im Katalog, läuft der Einsatz mit dem alten Fortschrittsbalken weiter."""
+    mn = inc.get('mn')
+    if mn is None:
+        return False
+    if mn['katalog'] not in KATALOG:
+        neu = ALIASE.get(mn['katalog'])
+        if neu not in KATALOG:
+            del inc['mn']
+            inc['working'] = True
+            return False
+        if inc.get('stichwort') == mn['katalog']:
+            inc['stichwort'] = neu
+        mn['katalog'] = neu
+    return True
 
 
 def _eintrag(mn):

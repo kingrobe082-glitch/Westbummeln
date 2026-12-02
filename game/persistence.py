@@ -54,6 +54,7 @@ TIME_KEYS = frozenset({
     'weather_at',        # Raum: letzter Wetterwechsel
     'phase_at',          # Fahrzeug: Beginn der Phase
     'alarmed_at',        # Fahrzeug: alarmiert, wartet auf Status 3
+    'ai_next',           # Einsatz: frühestens dann alarmiert die KI das nächste Fahrzeug
     'speak',             # Fahrzeug: Sprechwunsch (Status 5) seit
     'speak_ok',          # Fahrzeug: Sprechaufforderung der Leitstelle
     'phase_until',       # Fahrzeug: Ankunft

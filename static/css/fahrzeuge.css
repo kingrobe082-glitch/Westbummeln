@@ -51,14 +51,23 @@
 /* Seitenansichten: LF und HLF als Foto (LF 20), der KdoW mit eigener Grafik (kdow-seite.svg).
    Sie drehen sich nicht, sondern werden nur waagerecht gespiegelt (--fx aus fahrzeuge.js),
    damit kein Fahrzeug auf dem Kopf steht. */
-.veh-hlf,.veh-lf{--bw:40px;--bh:17px;--lx:8%;--ly:2%;--lw:8%;--lh:9%}
-.veh-kdow{--bw:30px;--bh:13px;--lx:41.7%;--ly:2%;--lw:24.3%;--lh:8%}
-.veh-hlf .veh-body,.veh-lf .veh-body,.veh-kdow .veh-body{
+.veh-lf{--bw:40px;--bh:17px;--lx:8%;--ly:2%;--lw:8%;--lh:9%}
+/* Gezeichnete Fahrzeuge im Stil des LF-20-Fotos (Maße aus dem viewBox, Blaulicht = Lichtbalken der Kabine) */
+.veh-hlf{--bw:38px;--bh:17px;--lx:9%;--ly:10.4%;--lw:7.9%;--lh:5.2%}
+.veh-kdow{--bw:30px;--bh:17px;--lx:43%;--ly:30%;--lw:18%;--lh:5.6%}
+.veh-dlk{--bw:46px;--bh:17px;--lx:7.6%;--ly:10.4%;--lw:6.7%;--lh:5.2%}
+.veh-rtw{--bw:36px;--bh:16px;--lx:12.5%;--ly:18.4%;--lw:10.7%;--lh:5.6%}
+.veh-nef{--bw:30px;--bh:17px;--lx:43%;--ly:30%;--lw:18%;--lh:5.6%}
+.veh-hlf .veh-body,.veh-lf .veh-body,.veh-kdow .veh-body,.veh-dlk .veh-body,.veh-rtw .veh-body,.veh-nef .veh-body{
   background-size:contain;transform:translate(-50%,-50%) scaleX(var(--fx,1));
 }
-.veh-hlf .veh-body,.veh-lf .veh-body{background-image:url("../img/fahrzeuge/lf20.webp")}
+.veh-lf .veh-body{background-image:url("../img/fahrzeuge/lf20.webp")}
+.veh-hlf .veh-body{background-image:url("../img/fahrzeuge/hlf-seite.svg")}
 .veh-kdow .veh-body{background-image:url("../img/fahrzeuge/kdow-seite.svg")}
-.veh-hlf .veh-label,.veh-lf .veh-label,.veh-kdow .veh-label{top:calc(var(--h)/2 + 2px)}
+.veh-dlk .veh-body{background-image:url("../img/fahrzeuge/dlk-seite.svg")}
+.veh-rtw .veh-body{background-image:url("../img/fahrzeuge/rtw-seite.svg")}
+.veh-nef .veh-body{background-image:url("../img/fahrzeuge/nef-seite.svg")}
+.veh-label{top:calc(var(--h)/2 + 2px)}
 
 /* Handy: kleinere Fahrzeuge und Schilder; auf sehr schmalen Karten nur die Grafik */
 @media(max-width:600px){
@@ -73,3 +82,19 @@
   #markers .pin.veh{transition:none}
   .veh.blaulicht .veh-light{animation:none;opacity:1}
 }
+
+/* Kleine Fahrzeuggrafik in der Fahrzeugliste */
+.veh-thumb{display:inline-block;width:38px;height:16px;margin-right:6px;vertical-align:-3px;
+  background:center/contain no-repeat;filter:drop-shadow(0 1px 1px #0008)}
+.veh-thumb-lf{background-image:url("../img/fahrzeuge/lf20.webp")}
+.veh-thumb-hlf{background-image:url("../img/fahrzeuge/hlf-seite.svg")}
+.veh-thumb-kdow{background-image:url("../img/fahrzeuge/kdow-seite.svg")}
+.veh-thumb-dlk{background-image:url("../img/fahrzeuge/dlk-seite.svg")}
+.veh-thumb-rtw{background-image:url("../img/fahrzeuge/rtw-seite.svg")}
+.veh-thumb-nef{background-image:url("../img/fahrzeuge/nef-seite.svg")}
+/* Einsatzliste: Symbol und Empfehlung */
+.inc-list-icon{font-size:15px}
+.recommendation{color:#ffe7a3}
+#quickKeywords{flex-wrap:wrap}
+#quickKeywords .kw-mittel{border-color:#e07a12}
+#quickKeywords .kw-gross{border-color:#d42a22}
