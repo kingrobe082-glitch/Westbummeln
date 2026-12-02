@@ -50,6 +50,8 @@ def test_account_server_error_is_logged_without_personal_data(game_client, monke
 
 def test_status_must_be_a_number(player):
     player.create()
+    # Allein im Raum alarmiert die KI-Leitstelle beim ersten Abruf sofort nach AAO (evtl. auch das RW).
+    rooms.rooms[player.room]['ai_last'] = 10 ** 12
     assert player.api('claim', vehicle='LZ4-RW-1').status_code == 200
     response = player.api('status', status='abc')
     assert response.status_code == 400
