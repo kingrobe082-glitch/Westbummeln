@@ -5,6 +5,11 @@
 // die Fahrzeuge neu an (ihre Versätze sind in Pixeln).
 const WBZoom = (() => {
   const MIN = 1, MAX = 5, STEP = 1.35, DRAG = 6;
+  // Sichtbarer Ausschnitt des Kartenbildes (Anteile): ohne den gedruckten Rahmen mit den
+  // Planquadrat-Zahlen oben/unten und den Buchstaben rechts. Das Bild selbst bleibt unverändert,
+  // damit alle Positionen (Einsatzorte, Wachen, Straßen) in % weiter stimmen.
+  const CROP = {x0: 0, y0: 28 / 1024, x1: 1514 / 1536, y1: 985 / 1024};
+  const CW = CROP.x1 - CROP.x0, CH = CROP.y1 - CROP.y0;
   const map = document.getElementById('map');
   const stage = document.getElementById('mapStage');
   const img = stage?.querySelector('img');
@@ -17,7 +22,7 @@ const WBZoom = (() => {
     const W = map.clientWidth, H = map.clientHeight;
     const full = document.fullscreenElement === map || map.classList.contains('mapMax');
     if (!full || !img?.naturalWidth) return {W, H, ox: 0, oy: 0};
-    const ratio = img.naturalWidth / img.naturalHeight;
+    const ratio = (img.naturalWidth * CW) / (img.naturalHeight * CH);
     const w = Math.min(W, H * ratio), h = w / ratio;
     return {W: w, H: h, ox: (W - w) / 2, oy: (H - h) / 2};
   }
@@ -27,10 +32,15 @@ const WBZoom = (() => {
     const b = base();
     x = Math.min(Math.max(0, x), b.W * (z - 1));
     y = Math.min(Math.max(0, y), b.H * (z - 1));
-    stage.style.width = `${b.W * z}px`;
-    stage.style.height = `${b.H * z}px`;
-    stage.style.left = `${b.ox - x}px`;
-    stage.style.top = `${b.oy - y}px`;
+    const sw = b.W * z / CW, sh = b.H * z / CH;
+    stage.style.width = `${sw}px`;
+    stage.style.height = `${sh}px`;
+    const left = b.ox - CROP.x0 * sw - x, top = b.oy - CROP.y0 * sh - y;
+    stage.style.left = `${left}px`;
+    stage.style.top = `${top}px`;
+    // Nur den Kartenausschnitt zeigen (im Vollbild sonst Rahmenreste in den freien Streifen).
+    const l = b.ox - left, t = b.oy - top;
+    stage.style.clipPath = `inset(${t}px ${sw - l - b.W}px ${sh - t - b.H}px ${l}px)`;
     map.classList.toggle('zoomed', z > 1.01);
     map.style.setProperty('--zoom', z.toFixed(2));
     const level = document.getElementById('mapZoomLevel');
@@ -63,8 +73,8 @@ const WBZoom = (() => {
   function focus(pos, level = Math.max(z, 2)) {
     const b = base();
     z = Math.min(MAX, level);
-    x = pos[0] * b.W * z - b.W / 2;
-    y = pos[1] * b.H * z - b.H / 2;
+    x = (pos[0] - CROP.x0) / CW * b.W * z - b.W / 2;
+    y = (pos[1] - CROP.y0) / CH * b.H * z - b.H / 2;
     apply();
   }
 
