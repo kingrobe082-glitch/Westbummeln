@@ -117,5 +117,22 @@ const WBFahrzeuge = (() => {
     }
   }
 
-  return {type, label, describe, classes, direction, inner, marker, layout};
+  // Einheiten für die Fahrzeugliste: Führung (ELW), Löschzüge 1–6, Rettungsdienst.
+  const UNITS = [
+    ['fuehrung', 'Führung · Einsatzleitung'],
+    ['1', 'LZ 1 · West'], ['2', 'LZ 2 · Altstadt'], ['3', 'LZ 3 · Nord'],
+    ['4', 'LZ 4 · Ost'], ['5', 'LZ 5 · Süd'], ['6', 'LZ 6 · Nordwest'],
+    ['rd', 'Rettungsdienst'],
+  ];
+  const ORDER = ['elw1', 'elw2', 'kdow', 'hlf', 'lf', 'dlk', 'rtw', 'nef'];
+  const einheit = v => v.org === 'rd' ? 'rd' : /^ELW/.test(String(v.kind || '')) ? 'fuehrung' : String(v.unit);
+
+  // Fahrzeuge nach Einheit gruppiert und sortiert: [[Schlüssel, Name, [Fahrzeuge …]], …] (leere Einheiten fehlen).
+  function units(vehicles) {
+    return UNITS.map(([key, name]) => [key, name, vehicles.filter(v => einheit(v) === key)
+      .sort((a, b) => ORDER.indexOf(type(a)) - ORDER.indexOf(type(b)) || a.call.localeCompare(b.call, 'de'))])
+      .filter(([, , list]) => list.length);
+  }
+
+  return {type, label, describe, classes, direction, inner, marker, layout, einheit, units, UNITS};
 })();

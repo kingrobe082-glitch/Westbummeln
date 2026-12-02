@@ -108,3 +108,12 @@
 /* ELW: Einsatzleitung im Einsatz und Übernehmen-Taste */
 .leitung{color:#9fd3ff}
 .elwTake{background:#1f4f86;border-color:#3d7cc4;color:#fff;font-weight:600}
+
+/* Fahrzeugliste nach Einheiten */
+.unitGroup{margin-bottom:6px}
+.unitHead{position:sticky;top:0;z-index:1;display:flex;justify-content:space-between;align-items:baseline;gap:8px;
+  padding:6px 8px;margin-top:6px;background:var(--head,#1d2126);border-left:3px solid var(--alarm,#b3302a);
+  font:700 12px/1.3 system-ui,Arial,sans-serif;letter-spacing:.05em;text-transform:uppercase;color:#eef1f4}
+.unitGroup[data-unit="rd"] .unitHead{border-left-color:#e3e0d8}
+.unitGroup[data-unit="fuehrung"] .unitHead{border-left-color:#3d7cc4}
+.unitHead .small{text-transform:none;letter-spacing:0;font-weight:500}
