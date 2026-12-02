@@ -383,7 +383,7 @@ def test_snapshot_verraet_variante_erst_nach_erkunden(room):
     assert 'mn' not in snap and snap['massnahmen']['variante'] is None
     assert snap['massnahmen']['lage']['brand'] is None and snap['massnahmen']['lage']['brand_grob']
     assert 'gartenhuette' not in json.dumps(snap)
-    assert len(json.dumps(snap)) < 4000
+    assert len(json.dumps(snap['massnahmen'])) < 3500  # nur der Maßnahmen-Teil (eta aus #42 kommt dazu)
     starten(room, gf, inc, 'erkunden', t)
     laufen(room, t + 1, t + 11)
     snap = next(i for i in engine.snapshot(room, t + 11)['incidents'] if i['id'] == inc['id'])

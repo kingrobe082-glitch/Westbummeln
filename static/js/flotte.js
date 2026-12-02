@@ -57,7 +57,9 @@ const WBFlotte = (() => {
       .map(e => `<li><b>${escape(e.id === 'FTZ' ? 'FTZ' : e.id.replace('LZ', 'LZ '))}</b> ${escape(e.name.replace(/^LZ \d /, ''))}${e.fachgebiet ? ` · ${escape(e.fachgebiet)}` : ''}</li>`).join('');
     badges.push(`<div class="station-legend"><b>Löschzüge (Standorte)</b><ul>${rows}</ul></div>`);
     layer.innerHTML = badges.join('');
-    map.insertBefore(layer, document.getElementById('markers'));
+    // In die zoombare Ebene (#mapStage, static/js/kartenzoom.js), damit die Schilder mitwandern.
+    const markers = document.getElementById('markers');
+    (markers?.parentNode || map).insertBefore(layer, markers);
   }
 
   function fillFilter(select) {
