@@ -303,10 +303,13 @@ def test_freies_fahrzeug_zaehlt_nicht_zum_bedarf(room, monkeypatch):
 def test_ki_modus_eigenes_fahrzeug_wartet_auf_gf(room):
     anna = join(room, 1, 'Anna')
     act(room, anna, 1, 'claim', vehicle='WB-2-LF20')
-    engine.update(room, NOW)  # KI-Leitstelle legt einen Einsatz an und alarmiert Annas Fahrzeug
+    # Feuerwehr-Einsatz vorgeben; zufällige KI-Einsätze können auch reine Rettungsdienst-Einsätze sein.
+    room['ai_last'] = NOW
+    room['incidents'].append(engine.new_incident('F1 · Kleinbrand', 'Hauptstraße', [.39, .53], 'KI-Leitstelle', NOW))
+    engine.update(room, NOW)  # die KI-Leitstelle alarmiert Annas Fahrzeug
     inc = room['incidents'][0]
     v = room['vehicles']['WB-2-LF20']
-    assert inc['assigned'] == ['WB-2-LF20']
+    assert 'WB-2-LF20' in inc['assigned']
     act(room, anna, 1, 'status', status=3)
     online(room, v['phase_until'])
     engine.update(room, v['phase_until'])
