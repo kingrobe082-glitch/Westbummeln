@@ -62,11 +62,11 @@ def work_until(r, inc, percent, start):
 
 @pytest.fixture
 def einsatz(room):
-    """Anna Leitstelle, Ben GF auf LZ2-MLF-2 vor Ort, Maßnahmen laufen (TH · Türöffnung: ohne Maßnahmen-Katalog)."""
+    """Anna Leitstelle, Ben GF auf LZ2-MLF-2 vor Ort, Maßnahmen laufen (TH 1 · Türöffnung: ohne Maßnahmen-Katalog)."""
     ls, ben = join(room, 1, 'Anna'), join(room, 2, 'Ben')
     act(room, ls, 1, 'take_ls')
     act(room, ben, 2, 'claim', vehicle='LZ2-MLF-2')
-    act(room, ls, 1, 'incident', title='TH · Türöffnung', address='Hauptstraße 5')
+    act(room, ls, 1, 'incident', title='TH 1 · Türöffnung', address='Hauptstraße 5')
     inc = room['incidents'][-1]
     arrival = on_site(room, ls, inc, 'LZ2-MLF-2')
     act(room, ben, 2, 'work', now=arrival, incident=inc['id'])
@@ -90,7 +90,7 @@ def test_abschliessen_nur_nach_massnahmen_start(room):
     ls, ben = join(room, 1, 'Anna'), join(room, 2, 'Ben')
     act(room, ls, 1, 'take_ls')
     act(room, ben, 2, 'claim', vehicle='LZ2-MLF-2')
-    act(room, ls, 1, 'incident', title='TH · Türöffnung', address='Hauptstraße 5')
+    act(room, ls, 1, 'incident', title='TH 1 · Türöffnung', address='Hauptstraße 5')
     inc = room['incidents'][-1]
     now = on_site(room, ls, inc, 'LZ2-MLF-2')
     with pytest.raises(ValueError, match='Zuerst Maßnahmen starten'):
@@ -108,7 +108,7 @@ def test_einziger_gf_schliesst_ab_einsatz_ist_abgearbeitet(room, einsatz):
     assert engine.released(room, v)
     assert radio(room)[-2:] == [
         ('Florian Westbummeln 2 MLF-2', 'Maßnahmen abgeschlossen, Einsatzstelle übergeben.'),
-        ('Leitstelle', 'Einsatz TH · Türöffnung abgearbeitet – Einsatzstelle frei, Fahrzeuge melden Rückfahrt.'),
+        ('Leitstelle', 'Einsatz TH 1 · Türöffnung abgearbeitet – Einsatzstelle frei, Fahrzeuge melden Rückfahrt.'),
     ]
     with pytest.raises(ValueError, match='Einsatz nicht verfügbar'):
         act(room, ben, 2, 'complete', now=now, incident=inc['id'])
@@ -242,7 +242,7 @@ def test_status_1_an_der_einsatzstelle_heisst_rueckfahrt(room, einsatz):
     act(room, ls, 1, 'close', now=now + 2, incident=inc['id'])
     v = room['vehicles']['LZ2-MLF-2']
     assert v['phase'] == 'vorort'
-    assert radio(room)[-1] == ('Leitstelle', 'Einsatz TH · Türöffnung beendet – Einsatzstelle frei, '
+    assert radio(room)[-1] == ('Leitstelle', 'Einsatz TH 1 · Türöffnung beendet – Einsatzstelle frei, '
                                              'Fahrzeuge melden Rückfahrt.')
     act(room, ben, 2, 'status', now=now + 4, status=1)
     assert (v['phase'], v['status']) == ('rueckfahrt', 1)
@@ -252,13 +252,13 @@ def test_leitstelle_beendet_waehrend_anfahrt_faehrt_sofort_heim(room):
     ls, ben = join(room, 1, 'Anna'), join(room, 2, 'Ben')
     act(room, ls, 1, 'take_ls')
     act(room, ben, 2, 'claim', vehicle='LZ2-MLF-2')
-    act(room, ls, 1, 'incident', title='TH · Türöffnung', address='Hauptstraße 5')
+    act(room, ls, 1, 'incident', title='TH 1 · Türöffnung', address='Hauptstraße 5')
     inc = room['incidents'][-1]
     act(room, ls, 1, 'dispatch', incident=inc['id'], vehicle='LZ2-MLF-2')
     gf_status(room, 'LZ2-MLF-2', 3)
     act(room, ls, 1, 'close', now=NOW + 2, incident=inc['id'])
     assert room['vehicles']['LZ2-MLF-2']['phase'] == 'rueckfahrt'
-    assert radio(room)[-1] == ('Leitstelle', 'Einsatz TH · Türöffnung beendet – Rückfahrt eingeleitet.')
+    assert radio(room)[-1] == ('Leitstelle', 'Einsatz TH 1 · Türöffnung beendet – Rückfahrt eingeleitet.')
 
 
 def test_wartendes_fahrzeug_faehrt_nach_frist_selbst(room, einsatz):
@@ -306,7 +306,7 @@ def test_ki_modus_eigenes_fahrzeug_wartet_auf_gf(room):
     act(room, anna, 1, 'claim', vehicle='LZ2-MLF-2')
     # Feuerwehr-Einsatz vorgeben; zufällige KI-Einsätze können auch reine Rettungsdienst-Einsätze sein.
     room['ai_last'] = NOW
-    room['incidents'].append(engine.new_incident('TH · Türöffnung', 'Hauptstraße', [.39, .53], 'KI-Leitstelle', NOW))
+    room['incidents'].append(engine.new_incident('TH 1 · Türöffnung', 'Hauptstraße', [.39, .53], 'KI-Leitstelle', NOW))
     engine.update(room, NOW)  # die KI-Leitstelle alarmiert Annas Fahrzeug
     inc = room['incidents'][0]
     v = room['vehicles']['LZ2-MLF-2']

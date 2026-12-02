@@ -10,11 +10,9 @@ Zeitpunkte heißen notruf/alarm/eintreffen/feuer_aus/start/ende/nachgefordert/at
 persistence.TIME_KEYS.
 """
 import random
-import re
 
-from game import flotte
+from game import aao, flotte
 from game.katalog import (
-    ALIASE,
     BEDINGUNGEN,
     BRAND_AUS,
     BRAND_WETTER,
@@ -37,22 +35,12 @@ SCHRITT = 1.0  # Sekunden je Rechenschritt in tick()
 
 # ------------------------------------------------------------------ Anlegen
 
-def _norm(text):
-    return re.sub(r'\s+', '', str(text)).upper()
-
-
 def stichwort_aus_titel(title):
-    """Katalog-Schlüssel zum Titel oder ''. 'B 1 · Kleinbrand' → 'B 1', altes 'F1 · Kleinbrand' → 'B 1'.
+    """Katalog-Schlüssel zum Titel oder '': das AAO-Stichwort (game/aao.py), wenn es im Katalog steht.
 
-    Verglichen wird ohne Leerzeichen und Groß-/Kleinschreibung: der Teil vor „·“, ohne „·“ das erste Wort.
-    Nach #51 kann das auf aao.stichwort_aus_titel umgestellt werden (gleiche Ergebnisse für den Katalog)."""
-    head = str(title).split('·', 1)[0].strip()
-    katalog = {_norm(key): key for key in KATALOG}
-    katalog.update({_norm(alt): neu for alt, neu in ALIASE.items() if neu in KATALOG})
-    for kandidat in (head, head.split()[0] if head else ''):
-        if _norm(kandidat) in katalog:
-            return katalog[_norm(kandidat)]
-    return ''
+    'B 1 · Kleinbrand' → 'B 1', altes 'F1 · Kleinbrand' → 'B 1', 'B 2 · Wohnungsbrand' → '' (noch kein Katalog)."""
+    key = aao.stichwort_aus_titel(title)
+    return key if key in KATALOG else ''
 
 
 def init_einsatz(inc, now, seed=None):
@@ -96,7 +84,7 @@ def ist_katalog(inc):
     if mn is None:
         return False
     if mn['katalog'] not in KATALOG:
-        neu = ALIASE.get(mn['katalog'])
+        neu = aao.normalisiere(mn['katalog'])
         if neu not in KATALOG:
             del inc['mn']
             inc['working'] = True
@@ -104,8 +92,8 @@ def ist_katalog(inc):
         if inc.get('stichwort') == mn['katalog']:
             inc['stichwort'] = neu
         mn['katalog'] = neu
-    if mn.get('stichwort_start') in ALIASE:
-        mn['stichwort_start'] = ALIASE[mn['stichwort_start']]
+    if mn.get('stichwort_start') not in KATALOG and aao.normalisiere(mn.get('stichwort_start')) in KATALOG:
+        mn['stichwort_start'] = aao.normalisiere(mn['stichwort_start'])
     return True
 
 

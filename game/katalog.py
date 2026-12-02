@@ -5,15 +5,12 @@ Typnamen. Eine Maßnahme verlangt Fähigkeiten (z. B. `loeschen`), jedes Fahrzeu
 (game/flotte.py: TYPEN[typ]['faehigkeiten'], Tankgröße TYPEN[typ]['tank_l']). Ein neuer Fahrzeugtyp braucht
 deshalb nur einen Eintrag in flotte.TYPEN, ein neues Stichwort nur einen Eintrag in KATALOG.
 
-Bisher ist nur B 1 (Kleinbrand, früher „F1“) als Katalog-Einsatz ausgebaut. Schlüssel = AAO-Stichwort mit
-Leerzeichen wie in game/aao.py (#51); Leerzeichen und Groß-/Kleinschreibung zählen beim Erkennen nicht.
+Bisher ist nur B 1 (Kleinbrand, früher „F1“) als Katalog-Einsatz ausgebaut. Schlüssel = AAO-Stichwort wie in
+game/aao.py (#51); erkannt wird es mit aao.stichwort_aus_titel (auch alte Titel wie „F1 · Kleinbrand“).
 Alle anderen Stichworte laufen über den alten Fortschrittsbalken (Allgemein-Ablauf).
 Im Code gibt es keine festen Stichwort- oder Maßnahmen-Schlüssel: die Logik
 fragt nach `wirkung` (erkunden, wasser, loeschen) und nach `gegen` (Gegenmaßnahme je Eskalationsregel).
 """
-
-# Alte Stichworte (vor der AAO-Umstellung, #51) → AAO-Stichwort. Nach #51 übernimmt das aao.stichwort_aus_titel.
-ALIASE = {'F1': 'B 1', 'F2': 'B 2'}
 
 # Fähigkeiten (gleiche Namen wie game/flotte.py der Session „Echte Flotte“)
 LOESCHEN = 'loeschen'                  # Löschwassertank + Schläuche: Angriff, Nachlöschen

@@ -3,7 +3,7 @@ import json
 
 import pytest
 
-from game import engine, flotte, katalog, massnahmen, persistence, rooms
+from game import aao, engine, flotte, katalog, massnahmen, persistence, rooms
 
 NOW = 1_000_000.0
 
@@ -293,6 +293,28 @@ def test_stichwort_nach_aao():
     assert massnahmen.stichwort_aus_titel('F1 · Kleinbrand') == 'B 1'  # alter Titel (vor #51)
     assert massnahmen.stichwort_aus_titel('F2 · Wohnungsbrand') == ''  # B 2 hat noch keinen Katalog
     assert massnahmen.stichwort_aus_titel('TH 1 · Ölspur') == ''
+
+
+@pytest.mark.parametrize('titel', ['B 1 · Kleinbrand', 'F1 · Kleinbrand', 'B 1 · Mülleimerbrand'])
+def test_aao_b1_bekommt_massnahmen(room, titel):
+    """Legt die Leitstelle einen B 1 an (auch mit altem Titel), greift der Maßnahmen-Katalog."""
+    ls = join(room, 1, 'Anna')
+    act(room, ls, 1, 'take_ls')
+    act(room, ls, 1, 'incident', title=titel, address='Hauptstraße 5')
+    inc = room['incidents'][-1]
+    assert inc['title'].startswith('B 1 · ') and inc['stichwort'] == 'B 1' and inc['mn']['katalog'] == 'B 1'
+    act(room, ls, 1, 'incident', title='B 2 · Wohnungsbrand', address='Marktplatz')
+    assert 'mn' not in room['incidents'][-1]  # B 2 hat noch keinen Katalog
+
+
+def test_ki_leitstelle_erzeugt_b1_mit_massnahmen(room, monkeypatch):
+    b1 = [t for t in engine.AI_INCIDENT_TYPES if aao.stichwort_aus_titel(t[0]) == 'B 1']
+    assert b1  # die KI-Leitstelle kennt B-1-Einsätze (game/einsaetze.py)
+    monkeypatch.setattr(engine, 'AI_INCIDENT_TYPES', b1)
+    join(room, 1, 'Anna')  # allein: KI-Leitstelle legt Einsätze an
+    laufen(room, NOW, NOW + 2)
+    inc = room['incidents'][0]
+    assert inc['creator'] == 'KI-Leitstelle' and inc['stichwort'] == 'B 1' and 'mn' in inc
 
 
 def test_gespeicherter_raum_mit_altem_katalog_schluessel(room):

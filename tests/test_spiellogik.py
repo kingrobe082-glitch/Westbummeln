@@ -210,7 +210,7 @@ def test_closed_incidents_are_limited_in_memory(room):
     close_many(room, ls, engine.KEEP_CLOSED + 10)
     closed = [i for i in room['incidents'] if i['closed']]
     assert len(closed) == engine.KEEP_CLOSED
-    assert closed[-1]['title'] == f'F1 · Nr. {engine.KEEP_CLOSED + 9}'
+    assert closed[-1]['title'] == f'B 1 · Nr. {engine.KEEP_CLOSED + 9}'  # F1 heißt nach der AAO B 1
     assert old in room['incidents']
 
 
