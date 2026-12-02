@@ -78,6 +78,7 @@ def test_return_trip_uses_fixed_duration(room):
     engine.update(room, arrival)
     duration = engine.plan_trip(room, v, inc['pos'], v['base'])[1][-1]
     act(room, ls, 1, 'close', now=arrival, incident=inc['id'])
+    act(room, gf, 2, 'return_home', now=arrival)
     assert (v['phase'], v['phase_at'], v['phase_until']) == ('rueckfahrt', arrival, pytest.approx(arrival + duration))
     assert v['phase_from'] == inc['pos'] and v['phase_to'] == list(v['base'])
     assert v['phase_route'][0] == inc['pos'] and v['phase_route'][-1] == list(v['base'])
@@ -101,6 +102,7 @@ def test_return_trip_takes_as_long_as_approach(room):
     engine.update(room, v['phase_until'])
     assert v['phase'] == 'vorort'
     act(room, ls, 1, 'close', now=v['phase_until'] + 30, incident=far['id'])
+    act(room, gf, 2, 'return_home', now=v['phase_until'] + 30)
     assert v['phase'] == 'rueckfahrt'
     assert strassen.length(v['phase_route']) == pytest.approx(forward)
     back = approach - engine.departure_time(v)
@@ -498,7 +500,8 @@ def spielen(r, gfs, seconds, arbeiten=True):
         engine.update(r, now)
         for pid, account, vid in gfs:
             v = r['vehicles'][vid]
-            wanted = STATUS_WUNSCH.get((v['phase'], bool(v['incident'])))
+            # Frei an der Einsatzstelle (Maßnahmen fertig): Status 1 heißt „zurück zur Wache“.
+            wanted = 1 if engine.released(r, v) else STATUS_WUNSCH.get((v['phase'], bool(v['incident'])))
             if wanted and v['status'] != wanted and not (wanted == 2 and v['status'] == 6):
                 act(r, pid, account, 'status', now=now, status=wanted)
             inc = next((i for i in r['incidents'] if i['id'] == v['incident']), None)
