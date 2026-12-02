@@ -1,30 +1,42 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 100" width="240" height="100">
-<!-- RTW (Rettungswagen, Kastenaufbau) in Seitenansicht, Front nach links. Eigene Zeichnung für Westbummeln. -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 560 250" width="560" height="250">
+<!-- RTW (Rettungswagen) – Seitenansicht im Stil des LF-20-Fotos, Front nach links. Eigene Zeichnung für Westbummeln. -->
 <defs>
-  <linearGradient id="rw" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#dfe3e6"/></linearGradient>
-  <linearGradient id="rg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3b4652"/><stop offset="1" stop-color="#1b2229"/></linearGradient>
+<linearGradient id="red" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f0302a"/><stop offset=".55" stop-color="#d8141b"/><stop offset="1" stop-color="#b30f15"/></linearGradient>
+<linearGradient id="white" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#dcdad3"/></linearGradient>
+<linearGradient id="glass" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#3a4550"/><stop offset=".5" stop-color="#232a31"/><stop offset="1" stop-color="#101418"/></linearGradient>
+<linearGradient id="shutter" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#e3e6e8"/><stop offset="1" stop-color="#a9afb4"/></linearGradient>
+<linearGradient id="alu" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#e6e9eb"/><stop offset="1" stop-color="#8f969c"/></linearGradient>
+<radialGradient id="rim" cx=".45" cy=".4" r=".6"><stop offset="0" stop-color="#eef0f2"/><stop offset=".7" stop-color="#a8aeb3"/><stop offset="1" stop-color="#6c7378"/></radialGradient>
+<radialGradient id="blue" cx=".5" cy=".4" r=".6"><stop offset="0" stop-color="#d6ecff"/><stop offset=".45" stop-color="#3b8dff"/><stop offset="1" stop-color="#1238a8"/></radialGradient>
 </defs>
-<!-- Blaulichter -->
-<rect x="14" y="12" width="30" height="7" rx="3" fill="#1f3fbf" stroke="#0d1a55"/>
-<rect x="17" y="13.5" width="9" height="4" rx="2" fill="#6fb6ff"/><rect x="32" y="13.5" width="9" height="4" rx="2" fill="#6fb6ff"/>
-<rect x="212" y="4" width="18" height="6" rx="2" fill="#1f3fbf" stroke="#0d1a55"/>
-<!-- Fahrerhaus -->
-<path d="M6 72 L8 42 Q10 32 20 26 L36 19 L70 19 L72 72 Z" fill="url(#rw)" stroke="#5c6469" stroke-width="2"/>
-<path d="M14 42 Q15 35 22 31 L36 24 L44 24 L44 42 Z" fill="url(#rg)"/>
-<rect x="48" y="24" width="20" height="18" rx="2" fill="url(#rg)"/>
-<!-- Kofferaufbau -->
-<rect x="70" y="9" width="162" height="63" rx="4" fill="url(#rw)" stroke="#5c6469" stroke-width="2"/>
-<rect x="164" y="16" width="30" height="18" rx="2" fill="url(#rg)"/>
-<!-- rot-gelbe Warnmarkierung -->
-<rect x="7" y="48" width="225" height="7" fill="#e3271b"/>
-<path d="M90 55h12l-6 -7h-12zM120 55h12l-6 -7h-12zM150 55h12l-6 -7h-12zM180 55h12l-6 -7h-12zM210 55h12l-6 -7h-12z" fill="#f4e400"/>
-<rect x="7" y="40" width="8" height="5" rx="1" fill="#fff3b0"/>
-<!-- Stern des Lebens -->
-<g transform="translate(118 28)" fill="#1f5fbf">
-  <rect x="-3" y="-10" width="6" height="20"/><rect x="-3" y="-10" width="6" height="20" transform="rotate(60)"/><rect x="-3" y="-10" width="6" height="20" transform="rotate(-60)"/>
-</g>
-<text x="120" y="68" font-family="Arial,Helvetica,sans-serif" font-size="8" font-weight="700" fill="#e3271b" text-anchor="middle">RETTUNGSDIENST</text>
-<!-- Räder -->
-<g fill="#1a1a1a"><circle cx="44" cy="74" r="14"/><circle cx="196" cy="74" r="14"/></g>
-<g fill="#b9bec4" stroke="#6d7379" stroke-width="1.5"><circle cx="44" cy="74" r="7"/><circle cx="196" cy="74" r="7"/></g>
+<rect x="30" y="186" width="500" height="18" fill="#1d2024"/>
+<rect x="196" y="28" width="350" height="172" rx="8" fill="url(#white)" stroke="#9a978f" stroke-width="2.5"/>
+<rect x="420" y="48" width="80" height="44" rx="4" fill="url(#glass)"/>
+<path d="M20 200 L22 122 Q26 96 52 84 L96 60 L196 60 L196 200 Z" fill="url(#white)" stroke="#9a978f" stroke-width="2.5"/>
+<path d="M40 116 Q44 96 62 88 L100 70 L118 70 L118 116 Z" fill="url(#glass)"/><rect x="126" y="70" width="60" height="46" rx="3" fill="url(#glass)"/>
+<rect x="10" y="162" width="40" height="34" rx="4" fill="#d6d3cb" stroke="#9a978f"/><rect x="16" y="166" width="14" height="9" rx="2" fill="#fff8d8"/>
+<rect x="20" y="148" width="526" height="14" fill="#d8141b"/>
+<path d="M34 162 l16 0 l-9 -14 l-16 0 z" fill="#e9f700"/>
+<path d="M70 162 l16 0 l-9 -14 l-16 0 z" fill="#e9f700"/>
+<path d="M106 162 l16 0 l-9 -14 l-16 0 z" fill="#e9f700"/>
+<path d="M142 162 l16 0 l-9 -14 l-16 0 z" fill="#e9f700"/>
+<path d="M178 162 l16 0 l-9 -14 l-16 0 z" fill="#e9f700"/>
+<path d="M214 162 l16 0 l-9 -14 l-16 0 z" fill="#e9f700"/>
+<path d="M250 162 l16 0 l-9 -14 l-16 0 z" fill="#e9f700"/>
+<path d="M286 162 l16 0 l-9 -14 l-16 0 z" fill="#e9f700"/>
+<path d="M322 162 l16 0 l-9 -14 l-16 0 z" fill="#e9f700"/>
+<path d="M358 162 l16 0 l-9 -14 l-16 0 z" fill="#e9f700"/>
+<path d="M394 162 l16 0 l-9 -14 l-16 0 z" fill="#e9f700"/>
+<path d="M430 162 l16 0 l-9 -14 l-16 0 z" fill="#e9f700"/>
+<path d="M466 162 l16 0 l-9 -14 l-16 0 z" fill="#e9f700"/>
+<rect x="20" y="166" width="526" height="7" fill="#e9f700"/>
+<rect x="196" y="40" width="350" height="6" fill="#e9f700"/>
+<g transform="translate(300 92)" fill="#1f5fbf"><rect x="-6" y="-24" width="12" height="48"/><rect x="-6" y="-24" width="12" height="48" transform="rotate(60)"/><rect x="-6" y="-24" width="12" height="48" transform="rotate(-60)"/></g>
+<text x="418" y="138" font-family="Arial,Helvetica,sans-serif" font-size="18" font-weight="900" font-style="italic" fill="#d8141b" text-anchor="middle">RETTUNGSDIENST</text>
+<text x="150" y="138" font-family="Arial,Helvetica,sans-serif" font-size="16" font-weight="900" font-style="italic" fill="#d8141b" text-anchor="middle">RTW</text>
+<g transform="translate(372 66) scale(1.1)"><path d="M0 0h22v16q0 10-11 14q-11-4-11-14z" fill="#fff" stroke="#9aa0a6" stroke-width="1"/><path d="M2 2h8v14h-8z" fill="#e9c400"/><path d="M12 2h8v14h-8z" fill="#2f8f3a"/><path d="M16 3l3 6h-2l2 5h-6l2-5h-2z" fill="#1b5e20"/><path d="M1 19q5-3 10 0t10 0v2q-5 3-10 0t-10 0z" fill="#2a74c9"/></g>
+<rect x="70" y="46" width="60" height="14" rx="5" fill="#0f2a7a"/><rect x="73" y="48" width="54" height="9" rx="4" fill="url(#blue)"/><ellipse cx="100.0" cy="53.0" rx="42" ry="14" fill="#4aa3ff" opacity=".18"/>
+<rect x="500" y="14" width="40" height="13" rx="5" fill="#0f2a7a"/><rect x="503" y="16" width="34" height="8" rx="4" fill="url(#blue)"/><ellipse cx="520.0" cy="20.5" rx="28" ry="13" fill="#4aa3ff" opacity=".18"/>
+<path d="M65 220 L69 202 A41 41 0 0 1 151 202 L155 220" fill="none" stroke="#e3e0d8" stroke-width="10" stroke-linejoin="round"/><path d="M74 220 L74 202 A36 36 0 0 1 146 202 L146 220 Z" fill="#0e1012"/><circle cx="110" cy="202" r="34" fill="#1b1d1f"/><circle cx="110" cy="202" r="30" fill="none" stroke="#2c2f32" stroke-width="3"/><circle cx="110" cy="202" r="19.7" fill="url(#rim)" stroke="#5d6469" stroke-width="1.5"/><circle cx="123.0" cy="202.0" r="2.2" fill="#5d6469"/><circle cx="120.5" cy="209.6" r="2.2" fill="#5d6469"/><circle cx="114.0" cy="214.4" r="2.2" fill="#5d6469"/><circle cx="106.0" cy="214.4" r="2.2" fill="#5d6469"/><circle cx="99.5" cy="209.6" r="2.2" fill="#5d6469"/><circle cx="97.0" cy="202.0" r="2.2" fill="#5d6469"/><circle cx="99.5" cy="194.4" r="2.2" fill="#5d6469"/><circle cx="106.0" cy="189.6" r="2.2" fill="#5d6469"/><circle cx="114.0" cy="189.6" r="2.2" fill="#5d6469"/><circle cx="120.5" cy="194.4" r="2.2" fill="#5d6469"/><circle cx="110" cy="202" r="6.8" fill="#454b50"/>
+<path d="M405 220 L409 202 A41 41 0 0 1 491 202 L495 220" fill="none" stroke="#e3e0d8" stroke-width="10" stroke-linejoin="round"/><path d="M414 220 L414 202 A36 36 0 0 1 486 202 L486 220 Z" fill="#0e1012"/><circle cx="450" cy="202" r="34" fill="#1b1d1f"/><circle cx="450" cy="202" r="30" fill="none" stroke="#2c2f32" stroke-width="3"/><circle cx="450" cy="202" r="19.7" fill="url(#rim)" stroke="#5d6469" stroke-width="1.5"/><circle cx="463.0" cy="202.0" r="2.2" fill="#5d6469"/><circle cx="460.5" cy="209.6" r="2.2" fill="#5d6469"/><circle cx="454.0" cy="214.4" r="2.2" fill="#5d6469"/><circle cx="446.0" cy="214.4" r="2.2" fill="#5d6469"/><circle cx="439.5" cy="209.6" r="2.2" fill="#5d6469"/><circle cx="437.0" cy="202.0" r="2.2" fill="#5d6469"/><circle cx="439.5" cy="194.4" r="2.2" fill="#5d6469"/><circle cx="446.0" cy="189.6" r="2.2" fill="#5d6469"/><circle cx="454.0" cy="189.6" r="2.2" fill="#5d6469"/><circle cx="460.5" cy="194.4" r="2.2" fill="#5d6469"/><circle cx="450" cy="202" r="6.8" fill="#454b50"/>
 </svg>
