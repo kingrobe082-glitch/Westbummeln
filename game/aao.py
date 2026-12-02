@@ -197,7 +197,7 @@ EINSATZBEREICHE = {
     'Hauptstraße': ('LZ1', 'LZ2'), 'Marktplatz': ('LZ1', 'LZ2'), 'Schulstraße': ('LZ6', 'LZ4'),
     'Waldstraße': ('LZ1', 'LZ2'), 'Dorfstraße': ('LZ3', 'LZ6'), 'Nelkenweg': ('LZ6', 'LZ2'),
     'Mathias-Berg-Straße': ('LZ6', 'LZ2'), 'Robin-Hof-Straße': ('LZ3', 'LZ6'), 'Werkstraße': ('LZ3', 'LZ6'),
-    'Buchenstraße': ('LZ6', 'LZ3'), 'Eichenstraße': ('LZ4', 'LZ1'), 'Bachstraße': ('LZ3', 'LZ6'),
+    'Buchenstraße': ('LZ6', 'LZ3'), 'Eichenstraße': ('LZ4', 'LZ1'), 'Bachstraße': ('LZ3', 'LZ1'),
     'Flurstraße': ('LZ4', 'LZ6'), 'Tannenweg': ('LZ4', 'LZ6'), 'Ahornallee': ('LZ6', 'LZ4'),
     'Kreuzbergstraße': ('LZ4', 'LZ6'), 'Jägerstraße': ('LZ1', 'LZ2'), 'Scheunenweg': ('LZ4', 'LZ1'),
     'Blütenstraße': ('LZ4', 'LZ1'), 'Sportplatzring': ('LZ1', 'LZ4'), 'Kirchstraße': ('LZ2', 'LZ1'),
