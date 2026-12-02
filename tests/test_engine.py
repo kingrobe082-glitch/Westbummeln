@@ -72,8 +72,9 @@ def test_full_mission_flow(room):
     act(room, gf, 2, 'work', now=arrival, incident=inc['id'])
     engine.update(room, arrival + 300)
     assert inc['closed'] and inc['progress'] == 100
-    assert (vehicle['phase'], vehicle['status']) == ('rueckfahrt', 4)
-    act(room, gf, 2, 'status', now=arrival + 300, status=1)
+    assert vehicle['phase'] == 'vorort' and engine.released(room, vehicle)  # wartet auf den GF
+    act(room, gf, 2, 'return_home', now=arrival + 300)
+    assert (vehicle['phase'], vehicle['status']) == ('rueckfahrt', 1)
     engine.update(room, arrival + 400)
     assert (vehicle['phase'], vehicle['status'], vehicle['incident']) == ('wache', 1, None)
     act(room, gf, 2, 'status', now=arrival + 400, status=2)
