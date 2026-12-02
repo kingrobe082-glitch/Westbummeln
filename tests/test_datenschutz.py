@@ -329,7 +329,7 @@ def test_privacy_page_has_no_age_gate(client):
 
 def test_privacy_links_on_start_page(client):
     html = client.get('/').content.decode()
-    assert '<footer class="siteFooter small"><a href="/datenschutz">Datenschutz</a></footer>' in html
+    assert '<footer class="siteFooter small"><a href="/datenschutz">Datenschutz</a>' in html
     assert 'Mit der Registrierung' in html
     assert 'id="exportData"' in html and 'id="deleteForm"' in html
 

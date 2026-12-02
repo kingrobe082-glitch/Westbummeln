@@ -1,21 +1,25 @@
 'use strict';
 // Mini-Fahrzeuge auf der Einsatzkarte: nur das Aussehen der Fahrzeugmarker.
-// Grafik je Typgruppe (v.grafik aus game/flotte.py: lf-gross, lf-klein, tlf, dlk, rw, gw, wlf, mtw, kdow, atv;
-// Seitenansichten in img/fahrzeuge, Zuordnung über css/fahrzeuge.css), Namensschild, Drehung in Fahrtrichtung und
-// Versatz, wenn mehrere Fahrzeuge an derselben Stelle stehen. Ein angehängter Anhänger oder Abrollbehälter wird
-// am Zugfahrzeug mitgezeichnet (Gespann).
+// Grafik je Typgruppe (v.grafik aus game/flotte.py: hlf, lf (Foto), lf-klein, tlf, dlk, rw, gw, wlf, kdow, elw1,
+// elw2, rtw, nef, atv; Seitenansichten im Stil des LF-20-Fotos in img/fahrzeuge, Zuordnung über css/fahrzeuge.css),
+// Namensschild, Drehung in Fahrtrichtung und Versatz, wenn mehrere Fahrzeuge an derselben Stelle stehen.
+// Ein angehängter Anhänger oder Abrollbehälter wird am Zugfahrzeug mitgezeichnet (Gespann).
 // Position (left/top in %) und Klick-Verhalten kommen aus game.js.
 const WBFahrzeuge = (() => {
   const escape = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
   const PHASES = {anfahrt: 'Anfahrt', vorort: 'an der Einsatzstelle', rueckfahrt: 'Rückfahrt'};
-  const TYPES = new Set(['lf-gross', 'lf-klein', 'tlf', 'dlk', 'rw', 'gw', 'wlf', 'mtw', 'kdow', 'atv', 'anh', 'ab']);
+  const TYPES = new Set(['hlf', 'lf', 'lf-klein', 'tlf', 'dlk', 'rw', 'gw', 'wlf', 'kdow', 'elw1', 'elw2', 'rtw', 'nef', 'atv', 'anh', 'ab']);
   // Ab dieser Strecke (px) wird die Fahrtrichtung neu aus der Bewegung bestimmt.
   const STEP = 2;
   const seen = new Map();
 
-  const type = v => TYPES.has(v.grafik) ? v.grafik : 'lf-gross';
-  // Kurzbezeichnung fürs Namensschild: Rufname ohne „Florian Westbummeln“, z. B. „1 HLF 20-1“.
-  const label = v => String(v.call || '').replace(/^Florian Westbummeln /, '');
+  // Ohne grafik (ältere Räume): wie bisher nach dem ersten Wort des Typs.
+  const OLD = {HLF: 'hlf', LF: 'lf', KdoW: 'kdow', DLK: 'dlk', RTW: 'rtw', NEF: 'nef'};
+  const type = v => TYPES.has(v.grafik) ? v.grafik
+    : /^ELW/.test(String(v.kind || '')) ? (String(v.kind).endsWith('2') ? 'elw2' : 'elw1')
+      : OLD[String(v.kind || '').split(' ')[0]] || 'lf';
+  // Kurzbezeichnung fürs Namensschild: Rufname ohne „Florian/Rettung Westbummeln“, z. B. „1 HLF 20-1“.
+  const label = v => String(v.call || '').replace(/^(Florian|Rettung) Westbummeln /, '');
   const describe = (v, towed) => `${v.call}${towed ? ` mit ${towed.call}` : ''} – ${PHASES[v.phase] || v.phase}${v.status ? ` (Status ${v.status})` : ''}`;
   const classes = v => `veh veh-${type(v)} veh-${v.phase}${v.phase === 'anfahrt' ? ' blaulicht' : ''}`;
 

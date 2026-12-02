@@ -97,10 +97,10 @@ _LOESCH = ('loeschen', 'pumpe', 'wasserversorgung', 'atemschutz')
 _KUECHE = ('GW-L1', 'MZF')
 TYPEN = {
     # Löschfahrzeuge
-    'HLF 20': _typ(KFZ, 9, 'lf-gross', (*_LOESCH, 'rettungssatz'), 2000),
-    'HLF 10': _typ(KFZ, 9, 'lf-gross', (*_LOESCH, 'rettungssatz'), 1000),
-    'LF 20': _typ(KFZ, 9, 'lf-gross', _LOESCH, 2000),
-    'LF 20 Wald': _typ(KFZ, 9, 'lf-gross', (*_LOESCH, 'wald', 'gelaende'), 2000, funk='LF 20'),
+    'HLF 20': _typ(KFZ, 9, 'hlf', (*_LOESCH, 'rettungssatz'), 2000),
+    'HLF 10': _typ(KFZ, 9, 'hlf', (*_LOESCH, 'rettungssatz'), 1000),
+    'LF 20': _typ(KFZ, 9, 'lf', _LOESCH, 2000),
+    'LF 20 Wald': _typ(KFZ, 9, 'lf', (*_LOESCH, 'wald', 'gelaende'), 2000, funk='LF 20'),
     'LF 10': _typ(KFZ, 9, 'lf-klein', _LOESCH, 1200),
     'MLF': _typ(KFZ, 6, 'lf-klein', _LOESCH, 1000),
     'TSF-W': _typ(KFZ, 6, 'lf-klein', _LOESCH, 750),
@@ -120,15 +120,18 @@ TYPEN = {
     'Tankwagen': _typ(KFZ, 2, 'tlf', ('wasser_transport',), 10000),
     'WLF': _typ(KFZ, 3, 'wlf', ('wechsellader',)),
     # Führung und Transport
-    'ELW 1': _typ(KFZ, 4, 'mtw', ('fuehrung',)),
-    'ELW 2': _typ(KFZ, 6, 'mtw', ('fuehrung',)),
+    'ELW 1': _typ(KFZ, 4, 'elw1', ('fuehrung',)),
+    'ELW 2': _typ(KFZ, 6, 'elw2', ('fuehrung',)),
     'KdoW Wald': _typ(KFZ, 4, 'kdow', ('fuehrung', 'wald', 'gelaende'), funk='KdoW'),
     'KdoW Lage': _typ(KFZ, 4, 'kdow', ('fuehrung',), funk='KdoW'),
     'KdoW KBM': _typ(KFZ, 4, 'kdow', ('fuehrung',), funk='KdoW'),
-    'MTW': _typ(KFZ, 9, 'mtw', ('transport',)),
-    'MZF': _typ(KFZ, 6, 'mtw', ('transport', 'logistik')),
-    'MZF Drohne': _typ(KFZ, 6, 'mtw', ('transport', 'drohne'), funk='MZF'),
+    'MTW': _typ(KFZ, 9, 'kdow', ('transport',)),
+    'MZF': _typ(KFZ, 6, 'kdow', ('transport', 'logistik')),
+    'MZF Drohne': _typ(KFZ, 6, 'kdow', ('transport', 'drohne'), funk='MZF'),
     'ATV': _typ(KFZ, 2, 'atv', ('gelaende', 'wald')),
+    # Rettungsdienst (keine Feuerwehr-Einheit, fährt im Spiel mit; siehe RETTUNGSDIENST unten)
+    'RTW': _typ(KFZ, 2, 'rtw', ('rettungsdienst',)),
+    'NEF': _typ(KFZ, 2, 'nef', ('rettungsdienst', 'notarzt')),
     # Anhänger: fahren nur hinter einem passenden Zugfahrzeug derselben Einheit
     'Anh Tierrettung': _typ(ANHAENGER, 0, 'anh', ('tierrettung',), zug=('HLF 20',)),
     'Anh Küche': _typ(ANHAENGER, 0, 'anh', ('verpflegung',), zug=_KUECHE),
@@ -146,6 +149,25 @@ TYPEN = {
 }
 # Einheit, deren WLF Abrollbehälter aller Löschzüge tragen dürfen.
 AB_POOL = 'FTZ'
+
+
+def _rolle(typ, t):
+    """Rolle für den Fahrzeugbedarf der Einsätze (game.einsaetze): fw = Löschfahrzeug mit Staffel/Gruppe
+    (HLF, LF, MLF, TSF-W), dlk = Hubrettung, elw = Einsatzleitwagen (übernimmt einen Einsatz), rtw/nef =
+    Rettungsdienst, kdow = alles andere (alarmiert die KI-Leitstelle nicht von selbst)."""
+    if typ in ('RTW', 'NEF'):
+        return typ.lower()
+    if typ.startswith('ELW'):
+        return 'elw'
+    if 'hubrettung' in t['faehigkeiten']:
+        return 'dlk'
+    if t['kategorie'] == KFZ and 'loeschen' in t['faehigkeiten'] and t['sitze'] >= 6:
+        return 'fw'
+    return 'kdow'
+
+
+for _name, _t in TYPEN.items():
+    _t['rolle'] = _rolle(_name, _t)
 
 # ------------------------------------------------------------------ Fahrzeuge
 
@@ -196,8 +218,17 @@ def _fahrzeuge():
     return liste
 
 
-FAHRZEUGE = _fahrzeuge()
-FAHRZEUG = {f['id']: f for f in FAHRZEUGE}
+FAHRZEUGE = _fahrzeuge()  # nur Feuerwehr (Wachübersicht + GH): 78 Fahrzeuge
+
+# Rettungsdienst: keine Einheit der FF, deshalb nicht in EINHEITEN/FAHRZEUGE. Die Fahrzeuge stehen an
+# Rettungswachen bei den Feuerwachen (wie bisher im Spiel) und haben dafür eine eigene Position.
+RETTUNGSDIENST = {'name': 'Rettungsdienst', 'fachgebiet': 'RTW und Notarzt'}
+RD_FAHRZEUGE = [
+    {'id': f'RD-{typ}-{nr}', 'typ': typ, 'einheit': 'RD', 'rufname': f'Rettung Westbummeln {typ}-{nr}', 'nr': nr,
+     'pos': EINHEITEN[wache]['pos']}
+    for typ, nr, wache in (('RTW', 1, 'LZ5'), ('RTW', 2, 'LZ6'), ('RTW', 3, 'LZ3'), ('NEF', 1, 'LZ2'))
+]
+FAHRZEUG = {f['id']: f for f in FAHRZEUGE + RD_FAHRZEUGE}
 
 
 # ------------------------------------------------------------------ Hilfsfunktionen
@@ -242,6 +273,8 @@ def frontend_daten():
     """Feste Daten fürs Frontend (einmal mit der Seite ausgeliefert, nicht bei jeder Abfrage)."""
     return {
         'einheiten': [{'id': k, 'name': e['name'], 'fachgebiet': e['fachgebiet'], 'schild': e['schild'],
-                       'standort_nr': e['standort_nr'], 'pos': e['pos']} for k, e in EINHEITEN.items()],
+                       'standort_nr': e['standort_nr'], 'pos': e['pos']} for k, e in EINHEITEN.items()]
+        + [{'id': 'RD', 'name': RETTUNGSDIENST['name'], 'fachgebiet': RETTUNGSDIENST['fachgebiet'], 'schild': None,
+            'standort_nr': None, 'pos': None}],
         'freie_wachen': FREIE_WACHEN,
     }

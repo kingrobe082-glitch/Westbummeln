@@ -7,7 +7,7 @@ const WBFlotte = (() => {
   const escape = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
   const DATA = JSON.parse(document.getElementById('flotte-daten')?.textContent || '{"einheiten":[],"freie_wachen":[]}');
   const UNITS = new Map(DATA.einheiten.map(e => [e.id, e]));
-  const STATIC = ['call', 'unit', 'kind', 'kategorie', 'grafik', 'seats', 'base'];
+  const STATIC = ['call', 'unit', 'kind', 'kategorie', 'grafik', 'seats', 'base', 'org'];
   // Felder, die der Server weglässt, wenn sie leer sind.
   const EMPTY = {owner: null, incident: null, towing: null, towed_by: null};
   const OPEN_KEY = 'wb.fahrzeuggruppen.offen';

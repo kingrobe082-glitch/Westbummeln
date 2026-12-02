@@ -54,10 +54,12 @@ TIME_KEYS = frozenset({
     'weather_at',        # Raum: letzter Wetterwechsel
     'phase_at',          # Fahrzeug: Beginn der Phase
     'alarmed_at',        # Fahrzeug: alarmiert, wartet auf Status 3
+    'ai_next',           # Einsatz: frühestens dann alarmiert die KI das nächste Fahrzeug
     'speak',             # Fahrzeug: Sprechwunsch (Status 5) seit
     'speak_ok',          # Fahrzeug: Sprechaufforderung der Leitstelle
     'phase_until',       # Fahrzeug: Ankunft
     'unattended_since',  # Fahrzeug: seit wann ohne Spieler
+    'released_at',       # Fahrzeug: seit wann frei an der Einsatzstelle (wartet auf „Zurück zur Wache“)
     'updated',           # Einsatz: letzte Fortschrittsberechnung
     'closed_at',         # Einsatz: abgeschlossen um
     'at',                # Raum: Kick-Gedächtnis

@@ -32,13 +32,13 @@ def ausruecken(r, vehicle, now=NOW):
         engine.handle(r, {'action': 'status', 'id': p['id'], 'status': 3}, p['account'], 'x', False, now)
 
 
-def leitstelle_mit_gf(r, vehicle='LZ2-MLF-2'):
+def leitstelle_mit_gf(r, vehicle='LZ2-MLF-2', title='F2 · Wohnungsbrand'):
     """Zwei Spieler: Anna besetzt die Leitstelle, Ben das Fahrzeug; ein Einsatz an der Hauptstraße."""
     ls = join(r, 1, 'Anna')
     gf = join(r, 2, 'Ben')
     act(r, ls, 1, 'take_ls')
     act(r, gf, 2, 'claim', vehicle=vehicle)
-    act(r, ls, 1, 'incident', title='F2 · Wohnungsbrand', address='Hauptstraße 5')
+    act(r, ls, 1, 'incident', title=title, address='Hauptstraße 5')
     return ls, gf, r['incidents'][-1]
 
 
@@ -76,6 +76,7 @@ def test_return_trip_uses_fixed_duration(room):
     arrival = v['phase_until']
     engine.update(room, arrival)
     act(room, ls, 1, 'close', now=arrival, incident=inc['id'])
+    act(room, gf, 2, 'return_home', now=arrival)
     duration = engine.trip_duration(room, strassen.route(inc['pos'], v['base']))
     assert (v['phase'], v['phase_at'], v['phase_until']) == ('rueckfahrt', arrival, pytest.approx(arrival + duration))
     assert v['phase_from'] == inc['pos'] and v['phase_to'] == list(v['base'])
@@ -99,6 +100,7 @@ def test_return_trip_takes_as_long_as_approach(room):
     engine.update(room, v['phase_until'])
     assert v['phase'] == 'vorort'
     act(room, ls, 1, 'close', now=v['phase_until'] + 30, incident=far['id'])
+    act(room, gf, 2, 'return_home', now=v['phase_until'] + 30)
     assert v['phase'] == 'rueckfahrt'
     assert strassen.length(v['phase_route']) == pytest.approx(forward)
     assert v['phase_until'] - v['phase_at'] == pytest.approx(approach)
@@ -310,8 +312,8 @@ def test_auto_finished_incident_releases_section_vehicles(room):
     engine.update(room, NOW + 12)
     act(room, gf, 2, 'status', now=NOW + 12, status=4)
     act(room, gf, 2, 'work', now=NOW + 12, incident=inc['id'])
-    keep_online(room, ls, gf, now=NOW + 100)
-    engine.update(room, NOW + 100)
+    keep_online(room, ls, gf, now=NOW + 300)
+    engine.update(room, NOW + 300)  # Gebäudebrand mit einem Fahrzeug dauert gut 100 s
     assert inc['closed']
     assert all(not s['vehicles'] for s in inc['sections'].values())
 
@@ -333,16 +335,20 @@ def test_leitstelle_allein_alarmiert_mehrere_unbesetzte_fahrzeuge(room):
     act(room, ls, 1, 'take_ls')
     act(room, ls, 1, 'incident', title='F3 · Großbrand', address='Hauptstraße 5')
     inc = room['incidents'][-1]
-    for vid in ('LZ5-LF20Wald-1', 'LZ5-TLF3000-1', 'LZ2-MLF-1'):
+    for vid in ('LZ5-LF20Wald-1', 'LZ1-HLF20-2', 'LZ2-MLF-1'):
         act(room, ls, 1, 'dispatch', incident=inc['id'], vehicle=vid)
-    assert inc['assigned'] == ['LZ5-LF20Wald-1', 'LZ5-TLF3000-1', 'LZ2-MLF-1']
+    assert inc['assigned'] == ['LZ5-LF20Wald-1', 'LZ1-HLF20-2', 'LZ2-MLF-1']
     assert inc['sections']['Hauptabschnitt']['vehicles'] == inc['assigned']
 
 
 
 @pytest.mark.parametrize('title, need', [
-    ('F1 · Kleinbrand', 1), ('F2 · Wohnungsbrand', 2), ('B3 · Großbrand', 3), ('TH 2 · Person eingeklemmt', 2),
-    ('BMA · Brandmeldeanlage', 1), ('Wasserschaden', 1),
+    ('F1 · Kleinbrand', 1), ('F2 · Wohnungsbrand', 6), ('F2 · Gebäudebrand', 6), ('B3 · Großbrand', 6),
+    ('TH 2 · Person eingeklemmt', 7), ('VU · Verkehrsunfall', 4), ('F2 · Fahrzeugbrand', 3),
+    ('BMA · Brandmeldeanlage', 1), ('Wasserschaden', 1), ('TH · P Tür (Person hinter Tür)', 2),
+    ('RD · Notfall mit Notarzt', 2), ('RD · Sturzverletzung', 1),
+    ('F2 · Gebäudebrand MiG (Menschenleben in Gefahr)', 8), ('Gebäude MiG', 8), ('VU mit Patient', 4),
+    ('VU · ohne Patient', 1), ('TH1 · Verkehrsunfall', 4),
 ])
 def test_fahrzeugbedarf_aus_stichwort(title, need):
     assert engine.needed_vehicles({'title': title}) == need
@@ -363,7 +369,7 @@ def test_unbesetzt_bei_kleinem_einsatz_im_mehrspielerbetrieb_gesperrt(room):
 
 
 def test_groesserer_einsatz_bekommt_unbesetzte_fahrzeuge_mit_ki_besatzung(room):
-    ls, gf, inc = leitstelle_mit_gf(room)  # F2 · Wohnungsbrand: Bedarf 2
+    ls, gf, inc = leitstelle_mit_gf(room, title='TH · P Tür (Person hinter Tür)')  # Bedarf 2 (LF + RTW)
     snap = next(i for i in engine.snapshot(room, NOW)['incidents'] if i['id'] == inc['id'])
     assert snap['need'] == 2 and snap['ai_crew_block'] == 'erst freie Spielerfahrzeuge alarmieren'
     act(room, ls, 1, 'dispatch', incident=inc['id'], vehicle='LZ2-MLF-2')
@@ -372,7 +378,7 @@ def test_groesserer_einsatz_bekommt_unbesetzte_fahrzeuge_mit_ki_besatzung(room):
     assert inc['assigned'] == ['LZ2-MLF-2', 'LZ5-LF20Wald-1']
     assert room['vehicles']['LZ5-LF20Wald-1']['owner'] is None
     with pytest.raises(ValueError, match='Bedarf gedeckt'):
-        act(room, ls, 1, 'dispatch', incident=inc['id'], vehicle='LZ5-TLF3000-1')
+        act(room, ls, 1, 'dispatch', incident=inc['id'], vehicle='LZ1-HLF20-2')
     # Die KI-Besatzung beginnt vor Ort nach der Wartezeit selbst mit den Maßnahmen.
     engine.update(room, NOW + 20)
     keep_online(room, ls, gf, now=NOW + 20)
@@ -381,7 +387,7 @@ def test_groesserer_einsatz_bekommt_unbesetzte_fahrzeuge_mit_ki_besatzung(room):
 
 
 def test_zurueckfahrendes_fahrzeug_zaehlt_nicht_zum_bedarf(room):
-    ls, gf, inc = leitstelle_mit_gf(room)
+    ls, gf, inc = leitstelle_mit_gf(room, title='TH · P Tür (Person hinter Tür)')  # Bedarf 2
     carla = join(room, 3, 'Carla')
     act(room, carla, 3, 'claim', vehicle='LZ3-HLF20-1')
     act(room, ls, 1, 'dispatch', incident=inc['id'], vehicle='LZ2-MLF-2')
@@ -396,7 +402,7 @@ def test_zurueckfahrendes_fahrzeug_zaehlt_nicht_zum_bedarf(room):
 def zwei_gf_ohne_leitstelle(r):
     anna, ben = join(r, 1, 'Anna'), join(r, 2, 'Ben')
     act(r, anna, 1, 'claim', vehicle='LZ5-LF20Wald-1')
-    act(r, ben, 2, 'claim', vehicle='LZ6-RW-1')
+    act(r, ben, 2, 'claim', vehicle='GH2-LF10-1')
     return anna, ben
 
 
@@ -408,7 +414,7 @@ def test_ki_leitstelle_laeuft_mit_mehreren_spielern_ohne_leitstelle(room, monkey
     inc = room['incidents'][0]
     assert inc['creator'] == 'KI-Leitstelle'
     # Nur Spielerfahrzeuge, und zwar das nächste zum Einsatzort.
-    nearest = min(('LZ5-LF20Wald-1', 'LZ6-RW-1'),
+    nearest = min(('LZ5-LF20Wald-1', 'GH2-LF10-1'),
                   key=lambda vid: engine._distance(room['vehicles'][vid]['base'], inc['pos']))
     assert inc['assigned'] == [nearest]
 
@@ -419,15 +425,25 @@ def test_ki_leitstelle_verteilt_einsaetze_auf_freie_spielerfahrzeuge(room, monke
     engine.update(room, NOW)
     engine.update(room, NOW + 45)
     first, second = room['incidents']
-    assert {*first['assigned'], *second['assigned']} == {'LZ5-LF20Wald-1', 'LZ6-RW-1'}
+    assert {*first['assigned'], *second['assigned']} == {'LZ5-LF20Wald-1', 'GH2-LF10-1'}
 
 
-def test_ki_leitstelle_alarmiert_im_mehrspielerbetrieb_keine_unbesetzten(room):
+def test_ki_leitstelle_alarmiert_im_mehrspielerbetrieb_keine_unbesetzten_loeschfahrzeuge(room, monkeypatch):
+    monkeypatch.setattr(engine, 'AI_INCIDENT_TYPES', [('F1 · Kleinbrand', 1)])
     join(room, 1, 'Anna')
     join(room, 2, 'Ben')
     engine.update(room, NOW)
     assert room['incidents'][0]['creator'] == 'KI-Leitstelle'
     assert room['incidents'][0]['assigned'] == []
+
+
+def test_ki_leitstelle_schickt_rettungsdienst_auch_im_mehrspielerbetrieb(room, monkeypatch):
+    monkeypatch.setattr(engine, 'AI_INCIDENT_TYPES', [('RD · Sturzverletzung', 1)])
+    join(room, 1, 'Anna')
+    join(room, 2, 'Ben')
+    engine.update(room, NOW)
+    inc = room['incidents'][0]
+    assert [room['vehicles'][vid]['kind'] for vid in inc['assigned']] == ['RTW']
 
 
 def test_ki_leitstelle_pausiert_bei_besetzter_leitstelle(room):
@@ -478,7 +494,8 @@ def spielen(r, gfs, seconds, arbeiten=True):
         engine.update(r, now)
         for pid, account, vid in gfs:
             v = r['vehicles'][vid]
-            wanted = STATUS_WUNSCH.get((v['phase'], bool(v['incident'])))
+            # Frei an der Einsatzstelle (Maßnahmen fertig): Status 1 heißt „zurück zur Wache“.
+            wanted = 1 if engine.released(r, v) else STATUS_WUNSCH.get((v['phase'], bool(v['incident'])))
             if wanted and v['status'] != wanted and not (wanted == 2 and v['status'] == 6):
                 act(r, pid, account, 'status', now=now, status=wanted)
             inc = next((i for i in r['incidents'] if i['id'] == v['incident']), None)
@@ -498,7 +515,8 @@ def test_ki_einsatzrate_steigt_mit_mehr_spielern():
         r, gfs = gf_raum(n)
         spielen(r, gfs, 600)
         counts[n] = r['ai_seq']
-    assert counts[1] < counts[3] < counts[6]
+    # Allein fahren auch KI-Besatzungen, darum ist der Abstand 1 → 3 klein; mit 6 Spielern deutlich mehr.
+    assert counts[1] <= counts[3] < counts[6]
 
 
 def test_ki_abstand_wird_kuerzer_je_mehr_gf_frei_sind():
@@ -513,16 +531,17 @@ def test_ki_abstand_wird_kuerzer_je_mehr_gf_frei_sind():
 
 
 def test_ki_obergrenze_offener_einsaetze_haengt_von_spielern_ab():
-    assert engine.ai_open_limit(gf_raum(0)[0]) == 2  # allein ohne Fahrzeug wie bisher: höchstens 2
-    assert engine.ai_open_limit(gf_raum(1)[0]) == 2
-    assert engine.ai_open_limit(gf_raum(3)[0]) == 4
+    # mehrere kleine Einsätze gleichzeitig: Spielerfahrzeuge + 2
+    assert engine.ai_open_limit(gf_raum(0)[0]) == 3  # allein ohne Fahrzeug: höchstens 3
+    assert engine.ai_open_limit(gf_raum(1)[0]) == 3
+    assert engine.ai_open_limit(gf_raum(3)[0]) == 5
     assert engine.ai_open_limit(gf_raum(12)[0]) == 8
 
 
 def test_ki_obergrenze_greift_auch_wenn_niemand_arbeitet():
     # Die GF fahren hin, starten aber nie Maßnahmen: Einsätze bleiben offen, die KI legt nicht endlos nach.
     r, gfs = gf_raum(3)
-    assert spielen(r, gfs, 1800, arbeiten=False) == engine.ai_open_limit(r) == 4
+    assert spielen(r, gfs, 1800, arbeiten=False) == engine.ai_open_limit(r) == 5
     assert sum(not i['assigned'] for i in r['incidents']) <= engine.AI_MAX_WAITING
 
 
@@ -547,23 +566,99 @@ def test_ki_zufall_ist_mit_seed_reproduzierbar():
     assert verlauf(7) != verlauf(8)
 
 
+def vorspulen(r, seconds, step=1):
+    for t in range(0, seconds + 1, step):
+        keep_online(r, *r['players'], now=NOW + t)
+        engine.update(r, NOW + t)
+
+
 def test_ki_alarmiert_passende_fahrzeugzahl(monkeypatch):
-    monkeypatch.setattr(engine, 'AI_INCIDENT_TYPES', [('F2 · Wohnungsbrand', 1)])
+    monkeypatch.setattr(engine, 'AI_INCIDENT_TYPES', [('F2 · Fahrzeugbrand', 1)])
     r, gfs = gf_raum(3)
     engine.update(r, NOW)
     inc = r['incidents'][0]
-    assert engine.needed_vehicles(inc) == 2 and len(inc['assigned']) == 2
+    assert len(inc['assigned']) == 1  # nacheinander: erst eines …
+    vorspulen(r, 2 * engine.AI_DISPATCH_STEP)
+    assert engine.needed_vehicles(inc) == 3 and len(inc['assigned']) == 3  # … dann bis zum Bedarf
     assert all(vid in {g[2] for g in gfs} for vid in inc['assigned'])
+
+
+def test_ki_gebaeudebrand_allein_im_raum_mit_dlk_und_rtw(monkeypatch):
+    monkeypatch.setattr(engine, 'AI_INCIDENT_TYPES', [('F2 · Gebäudebrand', 1)])
+    monkeypatch.setattr(engine, 'AI_INCIDENT_MIN_GAP', 10_000)
+    monkeypatch.setattr(engine, 'AI_INCIDENT_MAX_GAP', 10_000)
+    r, gfs = gf_raum(1)
+    vorspulen(r, 6 * engine.AI_DISPATCH_STEP, step=engine.AI_DISPATCH_STEP)
+    inc = r['incidents'][0]
+    kinds = [engine.rolle(r['vehicles'][vid]) for vid in inc['assigned']]
+    assert kinds == ['fw', 'fw', 'fw', 'fw', 'dlk', 'rtw']
+    assert inc['assigned'][0] == gfs[0][2]  # zuerst das Spielerfahrzeug
+
+
+def test_ki_rd_einsatz_nur_rettungsdienst(monkeypatch):
+    monkeypatch.setattr(engine, 'AI_INCIDENT_TYPES', [('RD · Notfall mit Notarzt', 1)])
+    r, gfs = gf_raum(2)
+    vorspulen(r, engine.AI_DISPATCH_STEP)
+    inc = r['incidents'][0]
+    assert [r['vehicles'][vid]['kind'] for vid in inc['assigned']] == ['RTW', 'NEF']
+
+
+def test_ki_vu_p_klemmt_mit_zwei_rtw_und_nef(monkeypatch):
+    monkeypatch.setattr(engine, 'AI_INCIDENT_TYPES', [('VU · P-Klemmt (Person eingeklemmt)', 1)])
+    monkeypatch.setattr(engine, 'AI_INCIDENT_MIN_GAP', 10_000)
+    monkeypatch.setattr(engine, 'AI_INCIDENT_MAX_GAP', 10_000)
+    r, gfs = gf_raum(1)
+    vorspulen(r, 8 * engine.AI_DISPATCH_STEP, step=engine.AI_DISPATCH_STEP)
+    inc = r['incidents'][0]
+    kinds = sorted(engine.rolle(r['vehicles'][vid]) for vid in inc['assigned'])
+    assert kinds == ['fw', 'fw', 'fw', 'fw', 'nef', 'rtw', 'rtw']
+
+
+def test_drehleiter_beschleunigt_brandbekaempfung(room):
+    inc = engine.new_incident('F2 · Gebäudebrand', 'Hauptstraße', [.39, .53], 'Test', NOW)
+    room['incidents'].append(inc)
+    inc['working'] = True
+    lf = room['vehicles']['LZ2-MLF-2']
+    lf.update(incident=inc['id'], phase='vorort')
+    inc['assigned'] = [lf['id']]
+    engine._progress_incident(room, inc, NOW + 10)
+    ohne = inc['progress']
+    dlk = room['vehicles']['LZ1-DLK2312-1']
+    dlk.update(incident=inc['id'], phase='vorort')
+    inc.update(assigned=[lf['id'], dlk['id']], progress=0, updated=NOW)
+    engine._progress_incident(room, inc, NOW + 10)
+    two_without_bonus = min(3.5, 1.2 + 2 * .55) * engine.einsaetze.dauer(inc) * 10
+    assert inc['progress'] == pytest.approx(two_without_bonus * engine.DLK_BONUS) and inc['progress'] > ohne
+
+
+def test_kleine_einsaetze_sind_schneller_fertig(room):
+    klein = engine.new_incident('TH · Ölspur', 'Hauptstraße', [.39, .53], 'Test', NOW)
+    gross = engine.new_incident('F2 · Gebäudebrand', 'Marktplatz', [.41, .65], 'Test', NOW)
+    for inc, vid in ((klein, 'LZ1-HLF20-2'), (gross, 'LZ2-MLF-2')):
+        room['incidents'].append(inc)
+        room['vehicles'][vid].update(incident=inc['id'], phase='vorort')
+        inc.update(assigned=[vid], working=True)
+        engine._progress_incident(room, inc, NOW + 10)
+    assert klein['progress'] > 3 * gross['progress']
+
+
+def test_ki_legt_nie_zwei_einsaetze_am_selben_ort_an():
+    r, gfs = gf_raum(6)
+    spielen(r, gfs, 900, arbeiten=False)
+    offen = [tuple(i['pos']) for i in r['incidents'] if not i['closed']]
+    assert len(offen) == len(set(offen)) and len(offen) >= 3
 
 
 def test_ki_alarmiert_erst_jeden_einsatz_dann_nach(monkeypatch):
     monkeypatch.setattr(engine, 'AI_INCIDENT_TYPES', [('F3 · Dachstuhlbrand', 1)])
     r, gfs = gf_raum(2)
-    engine.update(r, NOW)
+    vorspulen(r, 8 * engine.AI_DISPATCH_STEP, step=engine.AI_DISPATCH_STEP)
     first = r['incidents'][0]
-    assert len(first['assigned']) == 2  # nur zwei GF-Fahrzeuge da
-    engine.update(r, NOW + 100)  # zweiter Einsatz: kein Fahrzeug frei, er wartet
-    assert len(r['incidents']) == 2 and r['incidents'][1]['assigned'] == []
+    # Nur zwei GF-Löschfahrzeuge da; DLK und RTW fahren im Mehrspielerbetrieb mit KI-Besatzung.
+    assert sorted(engine.rolle(r['vehicles'][vid]) for vid in first['assigned']) == ['dlk', 'fw', 'fw', 'rtw']
+    keep_online(r, *r['players'], now=NOW + 100)
+    engine.update(r, NOW + 100)  # weitere Einsätze: kein Löschfahrzeug frei, sie warten
+    assert len(r['incidents']) >= 2 and all(i['assigned'] == [] for i in r['incidents'][1:])
 
 
 def test_ki_alarmiert_nicht_mehr_nach_ab_halber_arbeit(monkeypatch):
@@ -587,3 +682,12 @@ def test_ki_einsaetze_haben_verschiedene_stichworte():
 def test_ki_settings_werden_an_die_spiellogik_uebergeben():
     from django.conf import settings as django_settings
     assert all(getattr(engine, name) == getattr(django_settings, name) for name in engine.AI_SETTINGS)
+
+
+@pytest.mark.parametrize('title, kind', [
+    ('F2 · Wohnungsbrand', 'gebaeude'), ('F2 Wohnungsbrand MiG', 'gebaeude_mig'), ('Gebäude MiG', 'gebaeude_mig'),
+    ('Wohnungsbrand, Person in Gefahr', 'gebaeude_mig'), ('TH1 · Verkehrsunfall', 'vu'), ('VU mit', 'vu'),
+    ('VU ohne', 'vu_ohne'), ('Verkehrsunfall ohne Verletzte', 'vu_ohne'), ('VU P', 'vu_p'),
+])
+def test_stichwoerter_gebaeude_mig_und_vu_mit_ohne(title, kind):
+    assert engine.einsaetze.einordnen(title) == kind

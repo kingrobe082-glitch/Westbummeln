@@ -144,7 +144,6 @@ def test_game_round_over_http(player, game_client):
     second.join()
 
     assert player.api('take_ls').status_code == 200
-    # Ein RW: die KI-Leitstelle alarmiert nur Löschfahrzeuge, er ist also sicher frei, solange player allein war.
     assert second.api('claim', vehicle='LZ4-RW-1').status_code == 200
     response = player.api('incident', title='F1 · Kleinbrand', address='Marktplatz')
     incident = response.json()['state']['incidents'][-1]

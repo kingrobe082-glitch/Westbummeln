@@ -41,30 +41,51 @@
 }
 .veh-rueckfahrt .veh-label{color:var(--muted,#8b95a0)}
 
-/* Seitenansichten je Typgruppe (v.grafik aus game/flotte.py): großes Löschfahrzeug als Foto (LF 20),
-   alle anderen als eigene Zeichnungen im selben Stil. Sie drehen sich nicht, sondern werden nur waagerecht
-   gespiegelt (--fx aus fahrzeuge.js), damit kein Fahrzeug auf dem Kopf steht.
-   --bw/--bh: Größe auf der Karte (Maßstab ca. 0,135 px je Zeicheneinheit, Höhe 100 = 13,5–17 px);
-   --lx/--ly/--lw/--lh: Lage des Blaulichtbalkens in der Grafik. */
-.veh-lf-gross{--bw:40px;--bh:17px;--lx:8%;--ly:2%;--lw:8%;--lh:9%;--img:url("../img/fahrzeuge/lf20.webp")}
-.veh-lf-klein{--bw:34px;--bh:15px;--lx:8%;--ly:4%;--lw:19%;--lh:7%;--img:url("../img/fahrzeuge/lf10-seite.svg")}
-.veh-tlf{--bw:37px;--bh:15px;--lx:7.2%;--ly:4%;--lw:17.6%;--lh:7%;--img:url("../img/fahrzeuge/tlf-seite.svg")}
-.veh-dlk{--bw:40px;--bh:15px;--lx:6.7%;--ly:4%;--lw:16.3%;--lh:7%;--img:url("../img/fahrzeuge/dlk-seite.svg")}
-.veh-rw{--bw:36px;--bh:15px;--lx:7.5%;--ly:4%;--lw:18.3%;--lh:7%;--img:url("../img/fahrzeuge/rw-seite.svg")}
-.veh-gw{--bw:36px;--bh:15px;--lx:7.5%;--ly:4%;--lw:18.3%;--lh:7%;--img:url("../img/fahrzeuge/gw-seite.svg")}
-.veh-wlf{--bw:39px;--bh:15px;--lx:6.9%;--ly:4%;--lw:16.9%;--lh:7%;--img:url("../img/fahrzeuge/wlf-seite.svg")}
-.veh-mtw{--bw:31px;--bh:13.5px;--lx:20%;--ly:2%;--lw:24.3%;--lh:7%;--img:url("../img/fahrzeuge/mtw-seite.svg")}
-.veh-kdow{--bw:30px;--bh:13px;--lx:41.7%;--ly:2%;--lw:24.3%;--lh:8%;--img:url("../img/fahrzeuge/kdow-seite.svg")}
-.veh-atv{--bw:20px;--bh:13.5px;--lx:38.7%;--ly:4%;--lw:10.7%;--lh:7%;--img:url("../img/fahrzeuge/atv-seite.svg")}
-.veh-anh,.veh-ab{--bw:23px;--bh:13.5px;--lx:0;--ly:0;--lw:0;--lh:0;--img:url("../img/fahrzeuge/anh-seite.svg")}
-.veh-body{background-image:var(--img);background-size:contain;transform:translate(-50%,-50%) scaleX(var(--fx,1))}
+/* Seitenansichten: LF und HLF als Foto (LF 20), der KdoW mit eigener Grafik (kdow-seite.svg).
+   Sie drehen sich nicht, sondern werden nur waagerecht gespiegelt (--fx aus fahrzeuge.js),
+   damit kein Fahrzeug auf dem Kopf steht. */
+.veh-lf{--bw:40px;--bh:17px;--lx:8%;--ly:2%;--lw:8%;--lh:9%}
+/* Gezeichnete Fahrzeuge im Stil des LF-20-Fotos (Maße aus dem viewBox, Blaulicht = Lichtbalken der Kabine) */
+.veh-hlf{--bw:38px;--bh:17px;--lx:9%;--ly:10.4%;--lw:7.9%;--lh:5.2%}
+.veh-kdow{--bw:30px;--bh:17px;--lx:43%;--ly:30%;--lw:18%;--lh:5.6%}
+.veh-dlk{--bw:46px;--bh:17px;--lx:7.6%;--ly:10.4%;--lw:6.7%;--lh:5.2%}
+.veh-rtw{--bw:36px;--bh:16px;--lx:12.5%;--ly:18.4%;--lw:10.7%;--lh:5.6%}
+.veh-elw1{--bw:34px;--bh:16px;--lx:13.5%;--ly:18.4%;--lw:11.5%;--lh:5.6%}
+.veh-elw2{--bw:40px;--bh:17px;--lx:8.3%;--ly:10.4%;--lw:7.3%;--lh:5.2%}
+.veh-nef{--bw:30px;--bh:17px;--lx:43%;--ly:30%;--lw:18%;--lh:5.6%}
+.veh-hlf .veh-body,.veh-lf .veh-body,.veh-kdow .veh-body,.veh-dlk .veh-body,.veh-rtw .veh-body,.veh-nef .veh-body,.veh-elw1 .veh-body,.veh-elw2 .veh-body{
+  background-size:contain;transform:translate(-50%,-50%) scaleX(var(--fx,1));
+}
+.veh-lf .veh-body{background-image:url("../img/fahrzeuge/lf20.webp")}
+.veh-hlf .veh-body{background-image:url("../img/fahrzeuge/hlf-seite.svg")}
+.veh-kdow .veh-body{background-image:url("../img/fahrzeuge/kdow-seite.svg")}
+.veh-dlk .veh-body{background-image:url("../img/fahrzeuge/dlk-seite.svg")}
+.veh-rtw .veh-body{background-image:url("../img/fahrzeuge/rtw-seite.svg")}
+.veh-nef .veh-body{background-image:url("../img/fahrzeuge/nef-seite.svg")}
 .veh-label{top:calc(var(--h)/2 + 2px)}
+/* Typgruppen der echten Flotte (game/flotte.py, v.grafik), gezeichnet im selben Stil */
+.veh-lf-klein{--bw:32.6px;--bh:17px;--lx:10.4%;--ly:10.4%;--lw:9.2%;--lh:5.2%}
+.veh-tlf{--bw:39.4px;--bh:17px;--lx:8.6%;--ly:10.4%;--lw:7.6%;--lh:5.2%}
+.veh-rw{--bw:38.1px;--bh:17px;--lx:8.9%;--ly:10.4%;--lw:7.9%;--lh:5.2%}
+.veh-gw{--bw:38.1px;--bh:17px;--lx:8.9%;--ly:10.4%;--lw:7.9%;--lh:5.2%}
+.veh-wlf{--bw:40.8px;--bh:17px;--lx:8.3%;--ly:10.4%;--lw:7.3%;--lh:5.2%}
+.veh-atv{--bw:20.4px;--bh:17px;--lx:49.7%;--ly:5.6%;--lw:8.0%;--lh:3.2%}
+.veh-anh,.veh-ab{--bw:24.5px;--bh:17px;--lx:0;--ly:0;--lw:0;--lh:0}
+.veh-lf-klein .veh-body,.veh-tlf .veh-body,.veh-rw .veh-body,.veh-gw .veh-body,.veh-wlf .veh-body,.veh-atv .veh-body,
+.veh-anh .veh-body,.veh-ab .veh-body{background-size:contain;transform:translate(-50%,-50%) scaleX(var(--fx,1))}
+.veh-lf-klein .veh-body{background-image:url("../img/fahrzeuge/lf-klein-seite.svg")}
+.veh-tlf .veh-body{background-image:url("../img/fahrzeuge/tlf-seite.svg")}
+.veh-rw .veh-body{background-image:url("../img/fahrzeuge/rw-seite.svg")}
+.veh-gw .veh-body{background-image:url("../img/fahrzeuge/gw-seite.svg")}
+.veh-wlf .veh-body{background-image:url("../img/fahrzeuge/wlf-seite.svg")}
+.veh-atv .veh-body{background-image:url("../img/fahrzeuge/atv-seite.svg")}
+.veh-anh .veh-body,.veh-ab .veh-body{background-image:url("../img/fahrzeuge/anh-seite.svg")}
 
 /* Gespann: der Anhänger hängt hinten am Zugfahrzeug (rechts, die Grafiken zeigen nach links),
    der Abrollbehälter liegt auf dem Wechsellader. Beide spiegeln sich mit der Grafik des Zugfahrzeugs. */
 .veh-tow{position:absolute;background:center/100% 100% no-repeat}
-.veh-tow-anh{left:96%;top:0;width:calc(var(--h)*1.7);height:var(--h);background-image:url("../img/fahrzeuge/anh-seite.svg")}
-.veh-tow-ab{left:33.8%;top:14%;width:63.8%;height:44%;background-image:url("../img/fahrzeuge/ab-seite.svg")}
+.veh-tow-anh{left:97%;top:0;width:calc(var(--h)*1.44);height:var(--h);background-image:url("../img/fahrzeuge/anh-seite.svg")}
+.veh-tow-ab{left:41%;top:18.4%;width:56.3%;height:48%;background-image:url("../img/fahrzeuge/ab-seite.svg")}
 
 /* Handy: kleinere Fahrzeuge und Schilder; auf sehr schmalen Karten nur die Grafik */
 @media(max-width:600px){
@@ -79,3 +100,35 @@
   #markers .pin.veh{transition:none}
   .veh.blaulicht .veh-light{animation:none;opacity:1}
 }
+
+/* Kleine Fahrzeuggrafik in der Fahrzeugliste */
+.veh-thumb{display:inline-block;width:38px;height:16px;margin-right:6px;vertical-align:-3px;
+  background:center/contain no-repeat;filter:drop-shadow(0 1px 1px #0008)}
+.veh-thumb-lf{background-image:url("../img/fahrzeuge/lf20.webp")}
+.veh-thumb-hlf{background-image:url("../img/fahrzeuge/hlf-seite.svg")}
+.veh-thumb-kdow{background-image:url("../img/fahrzeuge/kdow-seite.svg")}
+.veh-thumb-dlk{background-image:url("../img/fahrzeuge/dlk-seite.svg")}
+.veh-thumb-rtw{background-image:url("../img/fahrzeuge/rtw-seite.svg")}
+.veh-thumb-nef{background-image:url("../img/fahrzeuge/nef-seite.svg")}
+/* Einsatzliste: Symbol und Empfehlung */
+.inc-list-icon{font-size:15px}
+.recommendation{color:#ffe7a3}
+#quickKeywords{flex-wrap:wrap}
+#quickKeywords .kw-mittel{border-color:#e07a12}
+#quickKeywords .kw-gross{border-color:#d42a22}
+
+.veh-elw1 .veh-body{background-image:url("../img/fahrzeuge/elw1-seite.svg")}
+.veh-elw2 .veh-body{background-image:url("../img/fahrzeuge/elw2-seite.svg")}
+.veh-thumb-elw1{background-image:url("../img/fahrzeuge/elw1-seite.svg")}
+.veh-thumb-elw2{background-image:url("../img/fahrzeuge/elw2-seite.svg")}
+/* ELW: Einsatzleitung im Einsatz und Übernehmen-Taste */
+.leitung{color:#9fd3ff}
+.elwTake{background:#1f4f86;border-color:#3d7cc4;color:#fff;font-weight:600}
+.veh-thumb-lf-klein{background-image:url("../img/fahrzeuge/lf-klein-seite.svg")}
+.veh-thumb-tlf{background-image:url("../img/fahrzeuge/tlf-seite.svg")}
+.veh-thumb-rw{background-image:url("../img/fahrzeuge/rw-seite.svg")}
+.veh-thumb-gw{background-image:url("../img/fahrzeuge/gw-seite.svg")}
+.veh-thumb-wlf{background-image:url("../img/fahrzeuge/wlf-seite.svg")}
+.veh-thumb-atv{background-image:url("../img/fahrzeuge/atv-seite.svg")}
+.veh-thumb-anh{background-image:url("../img/fahrzeuge/anh-seite.svg")}
+.veh-thumb-ab{background-image:url("../img/fahrzeuge/ab-seite.svg")}

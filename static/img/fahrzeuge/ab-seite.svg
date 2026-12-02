@@ -1,23 +1,18 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 170 45" width="170" height="45">
-<!-- Abrollbehälter (AB), sitzt auf dem WLF.
-     Eigene Zeichnung für Westbummeln. Front nach links; auf der Karte nur gespiegelt, nicht gedreht. -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 120" width="400" height="120">
+<!-- Abrollbehälter (AB), sitzt auf dem WLF – Seitenansicht im Stil des LF-20-Fotos (#53), Front nach links. Eigene Zeichnung für Westbummeln. -->
 <defs>
-  <linearGradient id="lack" x1="0" y1="0" x2="0" y2="1">
-    <stop offset="0" stop-color="#f03a30"/><stop offset="1" stop-color="#b81815"/>
-  </linearGradient>
-  <linearGradient id="glas" x1="0" y1="0" x2="0" y2="1">
-    <stop offset="0" stop-color="#3b4652"/><stop offset="1" stop-color="#1b2229"/>
-  </linearGradient>
-  <linearGradient id="rollo" x1="0" y1="0" x2="0" y2="1">
-    <stop offset="0" stop-color="#d9dde1"/><stop offset="1" stop-color="#9aa1a8"/>
-  </linearGradient>
-  <linearGradient id="chrom" x1="0" y1="0" x2="0" y2="1">
-    <stop offset="0" stop-color="#eef1f4"/><stop offset="1" stop-color="#9aa1a8"/>
-  </linearGradient>
+<linearGradient id="red" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f0302a"/><stop offset=".55" stop-color="#d8141b"/><stop offset="1" stop-color="#b30f15"/></linearGradient>
+<linearGradient id="white" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#dcdad3"/></linearGradient>
+<linearGradient id="glass" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#3a4550"/><stop offset=".5" stop-color="#232a31"/><stop offset="1" stop-color="#101418"/></linearGradient>
+<linearGradient id="shutter" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#e3e6e8"/><stop offset="1" stop-color="#a9afb4"/></linearGradient>
+<linearGradient id="alu" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#e6e9eb"/><stop offset="1" stop-color="#8f969c"/></linearGradient>
+<radialGradient id="rim" cx=".45" cy=".4" r=".6"><stop offset="0" stop-color="#eef0f2"/><stop offset=".7" stop-color="#a8aeb3"/><stop offset="1" stop-color="#6c7378"/></radialGradient>
+<radialGradient id="blue" cx=".5" cy=".4" r=".6"><stop offset="0" stop-color="#d6ecff"/><stop offset=".45" stop-color="#3b8dff"/><stop offset="1" stop-color="#1238a8"/></radialGradient>
 </defs>
-<rect x="2" y="2" width="166" height="40" rx="2" fill="url(#lack)" stroke="#5a0a08" stroke-width="2"/>
-<rect x="2" y="29" width="166" height="5" fill="#f4e400"/>
-<path d="M30 4 V28 M58 4 V28 M86 4 V28 M114 4 V28 M142 4 V28" stroke="#9c1612" stroke-width="2"/>
-<rect x="2" y="2" width="8" height="40" fill="#7a8087"/>
-<text x="86" y="22" font-family="Arial,Helvetica,sans-serif" font-size="13" font-weight="700" fill="#fff" text-anchor="middle">AB</text>
+<rect x="4" y="4" width="392" height="104" rx="4" fill="url(#red)" stroke="#8e0b10" stroke-width="3"/>
+<rect x="4" y="4" width="16" height="104" fill="url(#alu)"/>
+<path d="M70 10V100" stroke="#a80f15" stroke-width="3"/><path d="M130 10V100" stroke="#a80f15" stroke-width="3"/><path d="M190 10V100" stroke="#a80f15" stroke-width="3"/><path d="M250 10V100" stroke="#a80f15" stroke-width="3"/><path d="M310 10V100" stroke="#a80f15" stroke-width="3"/><path d="M370 10V100" stroke="#a80f15" stroke-width="3"/>
+<rect x="20" y="70" width="376" height="8" fill="#e9f700"/>
+<text x="208" y="56" font-family="Arial,Helvetica,sans-serif" font-size="34" font-weight="900" font-style="italic" fill="#fff" text-anchor="middle">AB</text>
+<rect x="4" y="108" width="392" height="10" fill="#3a3f44"/>
 </svg>

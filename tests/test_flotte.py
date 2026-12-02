@@ -130,7 +130,7 @@ def test_gf_uebernimmt_jedes_kfz_aber_keinen_anhaenger(room):
         else:
             with pytest.raises(ValueError, match='Zugfahrzeug'):
                 act(room, gf, 2, 'claim', vehicle=v['id'])
-    assert room['players'][gf]['vehicle'] == 'GH5-LF10-1'
+    assert room['players'][gf]['vehicle'] == 'RD-NEF-1'  # das letzte Kfz der Flotte
 
 
 def test_abrollbehaelter_faehrt_mit_wlf_als_gespann(room):
@@ -158,6 +158,10 @@ def test_abrollbehaelter_faehrt_mit_wlf_als_gespann(room):
     assert ab['phase'] == wlf['phase'] == 'vorort' and ab['status'] == 4
     act(room, gf, 2, 'status', now=wlf['phase_until'], status=4)
     act(room, ls, 1, 'close', now=wlf['phase_until'] + 1, incident=inc['id'])
+    # Spielerfahrzeug wartet frei an der Einsatzstelle (#44); der AB fährt nicht allein heim.
+    engine.update(room, wlf['phase_until'] + 2)
+    assert ab['phase'] == wlf['phase'] == 'vorort' and wlf['towing'] == ab['id']
+    act(room, gf, 2, 'return_home', now=wlf['phase_until'] + 3)
     assert ab['phase'] == wlf['phase'] == 'rueckfahrt' and ab['phase_route'] == wlf['phase_route']
     engine.update(room, wlf['phase_until'])
     assert ab['phase'] == wlf['phase'] == 'wache'
@@ -217,9 +221,9 @@ def test_zugfahrzeug_waehlbar(room):
 
 def test_anhaenger_zaehlen_nicht_als_fahrzeug_laut_stichwort(room):
     ls, gf = leitstelle(room)
-    inc = incident(room, ls, title='F2 · Wohnungsbrand')
+    inc = incident(room, ls, title='TH · P Tür (Person hinter Tür)')  # Bedarf 2: Löschfahrzeug + RTW
     act(room, ls, 1, 'dispatch', incident=inc['id'], vehicle='LZ3-AnhKueche-1')
-    assert engine.ai_crew_block(room, inc) == ''  # 1 von 2 Fahrzeugen, der Anhänger zählt nicht
+    assert engine.ai_crew_block(room, inc) == ''  # nur das Zugfahrzeug zählt, der Anhänger nicht
     act(room, ls, 1, 'dispatch', incident=inc['id'], vehicle='LZ1-HLF20-1')
     assert engine.ai_crew_block(room, inc).startswith('Bedarf gedeckt')
 
@@ -302,7 +306,8 @@ def test_alter_raum_wird_auf_neue_flotte_umgestellt(caplog):
     # Das Spiel läuft weiter: Ankunft, Rückfahrt zur neuen Wache.
     engine.update(r, NOW + 12)
     assert v['phase'] == 'vorort'
-    engine._finish_incident(r, inc, NOW + 13)
+    engine._finish_incident(r, inc, NOW + 13, 'beendet')
+    engine.update(r, NOW + 13 + engine.RETURN_DELAY)  # Ben meldet sich nicht: Rückfahrt von selbst
     engine.update(r, v['phase_until'])
     assert v['phase'] == 'wache' and v['incident'] is None  # Status 2 gibt Ben selbst
 
@@ -319,7 +324,7 @@ def test_kaputte_fahrzeuge_ergeben_frische_flotte(caplog):
     r = alter_raum()
     r['vehicles'] = ['kein', 'dict']
     r = speichern_laden(r)
-    assert len(r['vehicles']) == 78 and all(v['phase'] == 'wache' for v in r['vehicles'].values())
+    assert len(r['vehicles']) == 82 and all(v['phase'] == 'wache' for v in r['vehicles'].values())
     assert r['players']['spieler-ben']['vehicle'] is None and r['players']['spieler-ben']['role'] == 'none'
     assert r['incidents'][0]['assigned'] == []
     assert 'frische Flotte' in caplog.text
@@ -336,3 +341,27 @@ def test_alter_raum_ueber_die_datei(settings, tmp_path, monkeypatch):
                                 'closed': {}}), encoding='utf-8')
     assert persistence.load(NOW) == 1
     assert rooms.rooms['ALT']['players']['spieler-ben']['vehicle'] == 'LZ5-LF20Wald-1'
+
+
+# ------------------------------------------------------------------ Rollen aus dem Einsatzkatalog (#53/#54)
+
+def test_rollen_der_flotte():
+    rolle = {k: t['rolle'] for k, t in flotte.TYPEN.items()}
+    assert {k for k, r in rolle.items() if r == 'fw'} == {'HLF 20', 'HLF 10', 'LF 20', 'LF 20 Wald', 'LF 10', 'MLF',
+                                                          'TSF-W'}
+    assert rolle['DLK 23/12'] == 'dlk' and rolle['ELW 1'] == rolle['ELW 2'] == 'elw'
+    assert rolle['RTW'] == 'rtw' and rolle['NEF'] == 'nef'
+    assert rolle['KdoW KBM'] == rolle['TLF 3000'] == rolle['AB-Schlauch'] == 'kdow'  # KI alarmiert sie nicht
+
+
+def test_ki_schickt_drehleiter_und_rettungsdienst_der_flotte(room):
+    join(room, 2)  # allein im Raum: KI-Leitstelle mit KI-Besatzungen
+    room['ai_last'] = NOW  # keinen eigenen KI-Einsatz anlegen
+    inc = engine.new_incident('F2 · Gebäudebrand', 'Marktplatz', engine.locate('Marktplatz'), 'Test', NOW)
+    room['incidents'].append(inc)
+    for t in range(0, 60, 4):
+        engine.run_ai(room, NOW + t)
+    roles = [engine.rolle(room['vehicles'][vid]) for vid in inc['assigned']]
+    assert roles.count('fw') == 4 and roles.count('dlk') == 1 and roles.count('rtw') == 1
+    dlk = next(vid for vid in inc['assigned'] if engine.rolle(room['vehicles'][vid]) == 'dlk')
+    assert dlk.startswith(('LZ1-DLK2312', 'LZ3-DLK2312'))
