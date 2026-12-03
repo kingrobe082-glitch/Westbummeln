@@ -309,3 +309,47 @@ def test_http_developer_counts_all_rooms(player, django_user_model):
     player.create()
     player.create()
     assert player.client.get('/developer').json() == {'rooms': 2, 'players': 2, 'rooms_total': 2}
+
+
+# ------------------------------------------------------------------ Admin verwaltet den öffentlichen Raum
+
+def admin_join(r, account, name, now=NOW):
+    engine.clean_offline(r, now)
+    return rooms.handle(r, {'action': 'join'}, account, name, False, now, site_admin=True)['id']
+
+
+def test_admin_verwaltet_oeffentlichen_raum(discord_room):
+    rooms.ensure_discord_room(NOW)
+    r = rooms.get_room(discord_room)
+    anna = join(r, 1, 'Anna')
+    assert r['admin'] == anna
+    robin = admin_join(r, 9, 'Robin')
+    assert r['admin'] == robin  # der Admin übernimmt die Verwaltung
+    state = act(r, 9, robin, 'state', name='Robin')['state']
+    assert state['site_admin'] is True and state['admin'] == robin and 'banned' in state
+    assert act(r, 1, anna, 'state')['state']['site_admin'] is False
+    # Raumeinstellungen und Entfernen gehen, Besitz übertragen nicht
+    act(r, 9, robin, 'settings', name='Robin', kind='weather', mode='manual', weather='Regen')
+    assert r['weather'] == 'Regen'
+    with pytest.raises(ValueError, match='öffentliche Raum'):
+        act(r, 9, robin, 'transfer_owner', name='Robin', target=anna)
+    act(r, 9, robin, 'kick', name='Robin', target=anna)
+    assert anna not in r['players']
+
+
+def test_ohne_admin_bleibt_es_beim_ersten_spieler_ohne_verwaltungsrechte(discord_room):
+    rooms.ensure_discord_room(NOW)
+    r = rooms.get_room(discord_room)
+    anna, ben = join(r, 1, 'Anna'), join(r, 2, 'Ben')
+    assert r['admin'] == anna
+    with pytest.raises(ValueError):
+        act(r, 1, anna, 'kick', target=ben)
+    assert act(r, 1, anna, 'state')['state']['site_admin'] is False
+
+
+def test_admin_im_eigenen_raum_eines_anderen_hat_keine_sonderrechte():
+    r, anna = create(1, 'Anna')
+    robin = admin_join(r, 9, 'Robin')
+    assert r['admin'] == anna
+    with pytest.raises(ValueError):
+        act(r, 9, robin, 'kick', name='Robin', target=anna)
