@@ -92,18 +92,18 @@ TOW_SLOWDOWN = 1.15  # Gespann (Zugfahrzeug mit Anhänger oder Abrollbehälter) 
 LEGACY_TRAVEL_TIME = 12  # Fahrten aus sehr alten Räumen ohne phase_until
 WORK_FACTOR = {'Sonnig': 1, 'Bewölkt': 1, 'Regen': .85, 'Nebel': .8, 'Windig': .9}
 # KI-Leitstelle (ohne menschliche Leitstelle). Die AI_*-Werte überschreibt westbummeln/settings.py per Env.
-# Abstand zwischen zwei Einsätzen: Zufall zwischen MIN und MAX Sekunden, geteilt durch (1 + freie GF-Fahrzeuge).
-AI_INCIDENT_MIN_GAP = 10
-AI_INCIDENT_MAX_GAP = 30
+# Abstand zwischen zwei Einsätzen: Zufall zwischen MIN und MAX Sekunden, geteilt durch (1 + freie GF-Fahrzeuge / 2).
+AI_INCIDENT_MIN_GAP = 45
+AI_INCIDENT_MAX_GAP = 120
 # Gleichzeitig offene KI-Einsätze: besetzte Fahrzeuge × PER_PLAYER + EXTRA, höchstens AI_MAX_OPEN.
 AI_MAX_OPEN_PER_PLAYER = 1
-AI_MAX_OPEN_EXTRA = 2
+AI_MAX_OPEN_EXTRA = 1
 AI_MAX_OPEN = 8
-AI_MAX_WAITING = 3  # kein neuer Einsatz, solange so viele noch ganz ohne Fahrzeug warten
+AI_MAX_WAITING = 2  # kein neuer Einsatz, solange so viele noch ganz ohne Fahrzeug warten
 AI_SETTINGS = ('AI_INCIDENT_MIN_GAP', 'AI_INCIDENT_MAX_GAP', 'AI_MAX_OPEN_PER_PLAYER', 'AI_MAX_OPEN_EXTRA',
                'AI_MAX_OPEN', 'AI_MAX_WAITING')
-AI_REINFORCE_BELOW = 50  # weitere Fahrzeuge alarmiert die KI nur, solange der Einsatz unter 50 % ist
-AI_DISPATCH_STEP = 4  # Sekunden zwischen zwei Nachalarmierungen zum selben Einsatz (nacheinander)
+AI_REINFORCE_BELOW = 35  # weitere Fahrzeuge alarmiert die KI nur, solange der Einsatz unter 35 % ist
+AI_DISPATCH_STEP = 10  # Sekunden zwischen zwei Nachalarmierungen zum selben Einsatz (nacheinander)
 DLK_BONUS = 1.4  # Brandbekämpfung mit Drehleiter vor Ort geht so viel schneller
 # Stichworte der KI-Leitstelle: (Stichwort, Häufigkeit) aus dem Einsatzkatalog (game.einsaetze),
 # vor allem kleine Einsätze. Fahrzeugbedarf, Dauer und Kartendarstellung stehen ebenfalls dort.
@@ -132,7 +132,7 @@ def ki_stichworte():
 VOICE_SIGNALS = ('offer', 'answer', 'candidate', 'bye', 'channel')
 DISPATCHER_ONLY = 'Nur die besetzte Leitstelle darf diese Aktion ausführen'
 UNCHANGED = object()  # Rückgabe einer Aktion, die den Raum nicht verändert hat (rev bleibt gleich)
-NACHFORDERUNG_KI_DELAY = 10  # so lange nach einer Nachforderung alarmiert die KI-Leitstelle nach
+NACHFORDERUNG_KI_DELAY = 25  # so lange nach einer Nachforderung alarmiert die KI-Leitstelle nach
 
 
 def _radio_noop(room_code, entry):
@@ -897,9 +897,9 @@ def ai_open_limit(r):
 
 
 def ai_incident_gap(r):
-    """Sekunden bis zum nächsten KI-Einsatz: der ausgeloste Abstand, kürzer je mehr GF-Fahrzeuge frei sind."""
+    """Sekunden bis zum nächsten KI-Einsatz: der ausgeloste Abstand, etwas kürzer je mehr GF-Fahrzeuge frei sind."""
     free = sum(1 for v in _crews(r) if _free(v))
-    return r.get('ai_gap', AI_INCIDENT_MIN_GAP) / (1 + free)
+    return r.get('ai_gap', AI_INCIDENT_MIN_GAP) / (1 + free / 2)
 
 
 def _ai_rng(r):
