@@ -9,6 +9,7 @@ Die Logik stammt aus dem alten server.py; Welle 2C hat Fahrzeiten, Einsatzliste 
 import itertools
 import json
 import random
+import re
 import secrets
 import time
 from collections import deque
@@ -135,7 +136,11 @@ def _announce(r, kind, inc, **extra):
     alarm_hook(r.get('code'), {
         'type': kind, 'incident': inc['id'], 'title': inc['title'], 'address': inc['address'],
         'creator': inc.get('creator', ''), 'icon': info['icon'], 'size': info['size'],
-        'recommendation': info['recommendation'], **extra})
+        'recommendation': info['recommendation'], 'webhook': r.get('discord_alarm_webhook', ''), **extra})
+
+
+# Discord-Webhook-Adresse für den Alarm-Kanal eines Raums (Raumeinstellungen)
+DISCORD_WEBHOOK_RE = re.compile(r'https://(?:discord|discordapp)\.com/api/webhooks/\d{5,25}/[\w-]{20,120}')
 
 
 def _fresh_vehicle(entry):
@@ -1309,6 +1314,7 @@ def snapshot(r, now=None, fleet_rev=None):
         'ai_mode': ai_mode(r),
         'ai_dispatcher': ai_dispatcher(r),
         'admin': r['admin'],
+        'discord_alarm': bool(r.get('discord_alarm_webhook')),
         'channels': r['channels'],
         'roles': r['roles'],
         'weather': r['weather'],
@@ -1402,6 +1408,22 @@ def _settings(r, pid, data, now):
         if role not in r['roles'] or not isinstance(enabled, bool):
             raise ValueError('Rolle ungültig')
         r['roles'][role] = enabled
+    elif kind == 'discord_alarm':
+        # Webhook für den Discord-Alarmkanal dieses Raums; leer = entfernen. Die Adresse bleibt auf dem Server,
+        # der Snapshot zeigt nur, ob eine eingetragen ist.
+        url = str(data.get('url', '')).strip()
+        if not url:
+            r.pop('discord_alarm_webhook', None)
+        elif DISCORD_WEBHOOK_RE.fullmatch(url):
+            r['discord_alarm_webhook'] = url
+        else:
+            raise ValueError('Das ist keine Discord-Webhook-Adresse (https://discord.com/api/webhooks/…)')
+    elif kind == 'discord_test':
+        if not r.get('discord_alarm_webhook'):
+            raise ValueError('Zuerst eine Webhook-Adresse speichern')
+        alarm_hook(r.get('code'), {'type': 'test', 'incident': 'test', 'title': 'Testalarm', 'address': '',
+                                   'creator': r['players'][pid]['name'], 'icon': '✅', 'size': 'klein',
+                                   'recommendation': '', 'webhook': r['discord_alarm_webhook']})
     elif kind == 'weather':
         mode = str(data.get('mode', ''))
         weather = str(data.get('weather', ''))

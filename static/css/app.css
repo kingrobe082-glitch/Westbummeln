@@ -300,3 +300,6 @@ button.gf-return{background:var(--fms1);border-color:var(--fms1);color:var(--fms
 .speakItem{display:flex;align-items:center;gap:8px;padding:6px 0;border-bottom:1px solid var(--line)}
 .speakItem>button{margin-left:auto;min-height:32px;background:var(--primary);border-color:var(--primary)}
 @media(prefers-reduced-motion:reduce){.statuses button.wanted{animation:none}}
+
+/* Raumeinstellungen: Discord-Alarmkanal */
+.discordAlarmBox{margin-top:12px;padding-top:6px;border-top:1px solid var(--line)}

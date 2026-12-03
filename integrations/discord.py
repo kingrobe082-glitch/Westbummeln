@@ -292,11 +292,36 @@ def _poll_problem(status, data):
 ALARM_COLORS = {'gross': 0xD42A22, 'mittel': 0xE07A12, 'klein': 0xE8C400}
 
 
+def _valid_webhook(url):
+    return bool(url) and any(url.startswith(prefix) for prefix in _webhook_prefixes)
+
+
+_alarm_thread = None
+_alarm_lock = threading.Lock()
+
+
+def _ensure_alarm_sender():
+    global _alarm_thread
+    with _alarm_lock:
+        if _alarm_thread is None:
+            _alarm_thread = threading.Thread(target=_alarm_sender, daemon=True)
+            _alarm_thread.start()
+
+
 def post_alarm(room_code, event):
-    """Wird vom Spiel bei neuem Einsatz und bei jeder Alarmierung aufgerufen. Nur Warteschlange, blockiert nie."""
-    if not ALARM_OK or not room_code or (ROOM and room_code != ROOM):
+    """Wird vom Spiel bei neuem Einsatz und bei jeder Alarmierung aufgerufen. Nur Warteschlange, blockiert nie.
+
+    Ziel: der Webhook, den die Raumverwaltung in den Raumeinstellungen eingetragen hat (event['webhook']),
+    sonst DISCORD_ALARM_WEBHOOK_URL aus der Server-.env (mit DISCORD_ROOM nur für diesen Raum)."""
+    if not room_code:
         return
-    _alarm_queue.append({**event, 'room': room_code, 'at': time.time()})
+    url = event.get('webhook') or ''
+    if not _valid_webhook(url):
+        if not ALARM_OK or (ROOM and room_code != ROOM):
+            return
+        url = ALARM_WEBHOOK_URL
+    _alarm_queue.append({**event, 'webhook': url, 'room': room_code, 'at': time.time()})
+    _ensure_alarm_sender()
     _alarm_wake.set()
 
 
@@ -313,7 +338,7 @@ def alarm_payloads(events):
             order.append(key)
             cards[key] = {'new': False, 'event': event, 'vehicles': []}
         card = cards[key]
-        if event.get('type') == 'incident':
+        if event.get('type') in ('incident', 'test'):
             card['new'], card['event'] = True, event
         elif event.get('vehicle') and event['vehicle'] not in card['vehicles']:
             card['vehicles'].append(event['vehicle'])
@@ -323,7 +348,15 @@ def alarm_payloads(events):
         event = card['event']
         if not card['new'] and not card['vehicles']:
             continue
-        prefix = '' if ROOM else f'[{event.get("room")}] '
+        # Raumcode nur, wenn der gemeinsame Server-Webhook mehrere Räume bekommt
+        shared = (event.get('webhook') or ALARM_WEBHOOK_URL) == ALARM_WEBHOOK_URL
+        prefix = f'[{event.get("room")}] ' if shared and not ROOM else ''
+        if event.get('type') == 'test':
+            embeds.append({'title': '✅ Testalarm', 'color': 0x2B8A4E,
+                           'description': f'Der Discord-Alarmkanal für Raum **{_clean(event.get("room", ""))}** '
+                                          'ist verbunden. Neue Einsätze und Alarmierungen erscheinen hier.',
+                           'footer': {'text': f'Gesendet von {event.get("creator") or "Raumverwaltung"}'[:2048]}})
+            continue
         heading = '' if card['new'] else 'Nachalarmierung · '
         fields = []
         if card['new'] and event.get('recommendation'):
@@ -352,9 +385,13 @@ def _alarm_sender():
         events = []
         while _alarm_queue:
             events.append(_alarm_queue.popleft())
-        for body in alarm_payloads(events):
-            _send('', url=ALARM_WEBHOOK_URL, body=body)
-            time.sleep(0.5)
+        by_url = {}
+        for event in events:
+            by_url.setdefault(event.get('webhook') or ALARM_WEBHOOK_URL, []).append(event)
+        for url, group in by_url.items():
+            for body in alarm_payloads(group):
+                _send('', url=url, body=body)
+                time.sleep(0.5)
 
 
 # ----------------------------------------------------------------- Start
@@ -373,7 +410,7 @@ def start(on_message):
               '(muss mit https://discord.com/api/webhooks/ beginnen).', flush=True)
     if ALARM_OK:
         print('Discord: Alarm-Kanal aktiv' + (f' (Raum {ROOM}).' if ROOM else ' (alle Räume).'), flush=True)
-        threading.Thread(target=_alarm_sender, daemon=True).start()
+        _ensure_alarm_sender()
     if BOT_TOKEN and not BOT_OK:
         print('Discord: Bot nicht gestartet. DISCORD_CHANNEL_ID (Zahl) und DISCORD_ROOM (Raumcode) '
               'werden gebraucht.', flush=True)
