@@ -14,6 +14,7 @@ function showAccount({ name, developer, staff, hasPassword }) {
   $('headerUser').title = name ? 'Angemeldet als ' + name : '';
   $('headerUser').classList.toggle('hidden', !name);
   $('roomEntry').classList.toggle('hidden', !name);
+  if (name) loadRoomList();
   $('join').disabled = !name;
   $('createRoom').disabled = !name;
   $('publicRoomRow').classList.toggle('hidden', !publicRoomCode);
@@ -164,4 +165,33 @@ loadAccount().catch(error => setNotice(error.message, 'error'));
 
 if ('serviceWorker' in navigator) {
   navigator.serviceWorker.register('/sw.js').catch(error => console.warn('App-Registrierung fehlgeschlagen', error));
+}
+
+// Offene Räume auf der Startseite: alle 15 s neu laden, solange die Startseite zu sehen ist.
+let roomListTimer = null;
+async function loadRoomList() {
+  clearTimeout(roomListTimer);
+  if ($('login').classList.contains('hidden') || $('roomEntry').classList.contains('hidden')) return;
+  roomListTimer = setTimeout(loadRoomList, 15000);
+  const box = $('roomList');
+  try {
+    const response = await fetch('/rooms', { cache: 'no-store' });
+    if (!response.ok) throw new Error('Raumliste gerade nicht erreichbar.');
+    const { rooms } = await response.json();
+    if (!rooms.length) {
+      box.innerHTML = '<p class="small">Gerade ist kein Raum offen – erstelle einen neuen.</p>';
+      return;
+    }
+    box.innerHTML = rooms.map(r => {
+      const full = r.players >= r.max_players && !r.joined;
+      const label = r.joined ? 'Zurück in den Raum' : full ? 'Voll' : 'Beitreten';
+      const tags = (r.permanent ? '<span class="pill">öffentlich</span>' : '') + (r.mine ? '<span class="pill green">dein Raum</span>' : '');
+      return `<div class="roomListItem${r.permanent ? ' public' : ''}"><div><b class="mono">${esc(r.code)}</b> ${tags}` +
+        `<div class="small">${esc(r.owner_name)} · ${r.players}/${r.max_players} Spieler online · ` +
+        `${r.open_incidents} offene${r.open_incidents === 1 ? 'r Einsatz' : ' Einsätze'}</div></div>` +
+        `<button type="button" data-joinroom="${esc(r.code)}" ${full ? 'disabled' : ''}>${label}</button></div>`;
+    }).join('');
+  } catch (error) {
+    box.innerHTML = `<p class="small">${esc(error.message)}</p>`;
+  }
 }

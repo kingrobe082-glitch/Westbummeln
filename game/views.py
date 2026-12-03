@@ -76,6 +76,17 @@ def api(request):
 
 
 @never_cache
+@ip_limit('api')
+def room_list(request):
+    """Offene Räume für die Startseite (nur angemeldet)."""
+    if request.method != 'GET':
+        return not_found(request)
+    if not request.user.is_authenticated:
+        return json_reply({'error': 'Bitte anmelden.'}, 401)
+    return json_reply({'rooms': rooms.lobby(request.user.pk, time.time())})
+
+
+@never_cache
 def developer(request):
     if request.method != 'GET':
         return not_found(request)

@@ -10,6 +10,7 @@ urlpatterns = [
     path('', game_views.index, name='index'),
     path('index.html', game_views.index),
     path('api', game_views.api, name='api'),
+    path('rooms', game_views.room_list, name='room_list'),
     path('developer', game_views.developer, name='developer'),
     path('account', account_views.account, name='account'),
     path('account/export', datenschutz_views.export, name='account_export'),

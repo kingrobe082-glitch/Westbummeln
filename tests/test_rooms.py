@@ -248,8 +248,8 @@ def test_discord_room_exists_without_owner_and_never_expires(discord_room):
     r = rooms.get_room(discord_room)
     assert r['permanent'] is True
     assert r['owner_account'] is None
-    anna = join(r, 1, 'Anna')
-    assert r['admin'] == anna  # wie bisher: erster Spieler verwaltet den Raum
+    join(r, 1, 'Anna')
+    assert r['admin'] is None  # ohne Admin hat der öffentliche Raum keine Verwaltung
     rooms.sweep(NOW + 10 * EXPIRY)
     assert discord_room in rooms.rooms
 
@@ -322,7 +322,7 @@ def test_admin_verwaltet_oeffentlichen_raum(discord_room):
     rooms.ensure_discord_room(NOW)
     r = rooms.get_room(discord_room)
     anna = join(r, 1, 'Anna')
-    assert r['admin'] == anna
+    assert r['admin'] is None
     robin = admin_join(r, 9, 'Robin')
     assert r['admin'] == robin  # der Admin übernimmt die Verwaltung
     state = act(r, 9, robin, 'state', name='Robin')['state']
@@ -337,14 +337,41 @@ def test_admin_verwaltet_oeffentlichen_raum(discord_room):
     assert anna not in r['players']
 
 
-def test_ohne_admin_bleibt_es_beim_ersten_spieler_ohne_verwaltungsrechte(discord_room):
+def test_ohne_admin_darf_im_oeffentlichen_raum_niemand_verwalten(discord_room):
     rooms.ensure_discord_room(NOW)
     r = rooms.get_room(discord_room)
     anna, ben = join(r, 1, 'Anna'), join(r, 2, 'Ben')
-    assert r['admin'] == anna
+    assert r['admin'] is None
     with pytest.raises(ValueError):
         act(r, 1, anna, 'kick', target=ben)
-    assert act(r, 1, anna, 'state')['state']['site_admin'] is False
+    with pytest.raises(ValueError, match='Raumverwaltung'):
+        act(r, 1, anna, 'settings', kind='weather', mode='manual', weather='Regen')
+    state = act(r, 1, anna, 'state')['state']
+    assert state['site_admin'] is False and 'banned' not in state
+
+
+def test_admin_sperrt_und_entsperrt_im_oeffentlichen_raum(discord_room):
+    rooms.ensure_discord_room(NOW)
+    r = rooms.get_room(discord_room)
+    anna = join(r, 1, 'Anna')
+    robin = admin_join(r, 9, 'Robin')
+    act(r, 9, robin, 'kick', name='Robin', target=anna, ban=True)
+    assert r['banned'] == {1: 'Anna'}
+    with pytest.raises(ValueError, match='gesperrt'):
+        join(r, 1, 'Anna')
+    assert act(r, 9, robin, 'state', name='Robin')['state']['banned'] == [{'account': 1, 'name': 'Anna'}]
+    act(r, 9, robin, 'unban', name='Robin', account='1')
+    assert r['banned'] == {}
+    join(r, 1, 'Anna')
+
+
+def test_admin_geht_verwaltung_endet(discord_room):
+    rooms.ensure_discord_room(NOW)
+    r = rooms.get_room(discord_room)
+    join(r, 1, 'Anna')
+    robin = admin_join(r, 9, 'Robin')
+    act(r, 9, robin, 'leave_room', name='Robin')
+    assert r['admin'] is None
 
 
 def test_admin_im_eigenen_raum_eines_anderen_hat_keine_sonderrechte():
@@ -370,3 +397,33 @@ def test_spieler_verlaesst_raum_selbst_und_gibt_leitstelle_und_fahrzeug_frei():
     assert any('hat den Raum verlassen' in e['message'] for e in r['radio'])
     # wieder hinein mit dem Raumcode geht (keine Sperre)
     assert join(r, 2, 'Ben') in r['players']
+
+
+# ------------------------------------------------------------------ Raumliste auf der Startseite
+
+def test_raumliste_zeigt_alle_offenen_raeume(discord_room):
+    r1, anna = create(1, 'Anna')
+    join(r1, 2, 'Ben')
+    r2, carla = create(3, 'Carla')
+    act(r2, 3, carla, 'kick', name='Carla', target=join(r2, 4, 'Dora'), ban=True)
+    liste = rooms.lobby(2, NOW)
+    assert [x['code'] for x in liste] == [discord_room, r1['code'], r2['code']]
+    public, eins, zwei = liste
+    assert public['permanent'] and public['owner_name'] == 'Öffentlicher Raum' and public['players'] == 0
+    assert eins == {'code': r1['code'], 'owner_name': 'Anna', 'permanent': False, 'mine': False, 'joined': True,
+                    'players': 2, 'max_players': eins['max_players'], 'open_incidents': 0}
+    assert zwei['players'] == 1 and not zwei['joined']
+    assert rooms.lobby(1, NOW)[1]['mine'] is True
+    # gesperrte Räume fehlen in der Liste
+    assert r2['code'] not in [x['code'] for x in rooms.lobby(4, NOW)]
+    # offline gezählte Spieler zählen nicht
+    assert rooms.lobby(2, NOW + engine.OFFLINE_TIMEOUT + 1)[1]['players'] == 0
+
+
+def test_http_raumliste(player, client):
+    assert client.get('/rooms').status_code == 401
+    player.create()
+    response = player.client.get('/rooms')
+    assert response.status_code == 200
+    assert [x['code'] for x in response.json()['rooms']] == [player.room]
+    assert player.client.post('/rooms').status_code in (403, 404)

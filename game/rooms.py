@@ -124,18 +124,16 @@ def sweep(now):
 def sync_admin(r):
     """`admin` (Spieler-ID der Raumverwaltung) aus dem Besitzerkonto ableiten.
 
-    Ohne Besitzer (öffentlicher Discord-Raum): ein anwesender Admin (Superuser oder Gruppe „Admin“, beim
-    Beitreten als site_admin markiert) verwaltet den Raum; sonst wie bisher der erste anwesende Spieler."""
+    Ohne Besitzer (öffentlicher Discord-Raum) verwaltet ihn nur ein anwesender Admin (Superuser oder Gruppe
+    „Admin“, beim Beitreten als site_admin markiert) – mit allen Rechten eines Besitzers außer der Übertragung.
+    Ist keiner da, hat der Raum keine Verwaltung: normale Spieler ändern dort keine Einstellungen."""
     owner = r['owner_account']
     if owner is not None:
         r['admin'] = next((pid for pid, p in r['players'].items() if p['account'] == owner), None)
         return
-    site_admin = next((pid for pid, p in r['players'].items() if p.get('site_admin')), None)
     current = r['players'].get(r['admin'])
-    if site_admin and not (current and current.get('site_admin')):
-        r['admin'] = site_admin
-    elif r['admin'] not in r['players']:
-        r['admin'] = next(iter(r['players']), None)
+    if not (current and current.get('site_admin')):
+        r['admin'] = next((pid for pid, p in r['players'].items() if p.get('site_admin')), None)
 
 
 def _site_admin_account(r, account_id):
@@ -414,6 +412,32 @@ def close_room(code, now):
 
 
 ROLE_LABELS = {'ls': 'Leitstelle', 'gf': 'Gruppenführer', 'none': '–'}
+
+
+def lobby(account_id, now):
+    """Alle offenen Räume für die Startseite: öffentlicher Raum zuerst, dann nach Spielerzahl.
+
+    Nur, was Mitspieler ohnehin im Raum sehen (Code, Verwaltung, Spieler online, offene Einsätze);
+    keine Konto-IDs. Räume, für die das Konto gesperrt ist, fehlen."""
+    with lock:
+        ensure_discord_room(now)
+        result = []
+        for r in rooms.values():
+            if account_id in r['banned']:
+                continue
+            online = [p for p in r['players'].values() if now - p['last'] <= engine.OFFLINE_TIMEOUT]
+            result.append({
+                'code': r['code'],
+                'owner_name': 'Öffentlicher Raum' if r['permanent'] else (r['owner_name'] or '–'),
+                'permanent': r['permanent'],
+                'mine': r['owner_account'] is not None and r['owner_account'] == account_id,
+                'joined': any(p['account'] == account_id for p in r['players'].values()),
+                'players': len(online),
+                'max_players': settings.ROOM_MAX_PLAYERS,
+                'open_incidents': sum(1 for incident in r['incidents'] if not incident['closed']),
+            })
+        result.sort(key=lambda room: (not room['permanent'], -room['players'], room['code']))
+        return result
 
 
 def overview(now):
