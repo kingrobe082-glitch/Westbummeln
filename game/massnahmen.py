@@ -254,6 +254,14 @@ def starten(inc, v, key, now, arbeit=1, ki=False):
     return text
 
 
+def verschieben(inc, sekunden):
+    """Nach einer Pause: laufende Maßnahmen um die Pausendauer nach hinten schieben (Restzeit bleibt)."""
+    for i in inc['mn']['m']:
+        if i['status'] in LAUFEND:
+            i['start'] += sekunden
+            i['ende'] += sekunden
+
+
 def abbrechen(inc, v, key):
     """Laufende Maßnahme des Fahrzeugs v abbrechen; der Platz wird frei, der Fortschritt ist weg."""
     mn = inc['mn']
@@ -659,15 +667,19 @@ def snapshot(inc, vehicles, now):
             'weich': [eintrag.get('weich_text', {}).get(b, b) for b in m.get('weich', ()) if not _erfuellt(mn, b)],
             'entfaellt': _entfaellt(mn, m) and not _fertig(mn, key),
         })
+    # Pausiert: Balken und Countdowns stehen (Zeiten um die bisherige Pause verschoben, wie beim Fortsetzen).
+    pause = now - inc['pause_seit'] if inc.get('pause_seit') else 0
     laufend = [{'key': i['key'], 'name': eintrag['massnahmen'][i['key']]['name'],
                 'icon': eintrag['massnahmen'][i['key']].get('icon', ''), 'status': i['status'], 'fz': i['fz'],
                 'call': _call(vehicles, i['fz']), 'platz': i['platz'], 'trupp': i['trupp'],
-                'start': i['start'], 'ende': i['ende'], 'ki': i.get('ki', False)}
+                'start': i['start'] + pause, 'ende': i['ende'] + pause, 'ki': i.get('ki', False)}
                for i in _aktiv(mn)]
     warnungen = []
     for w in mn['warnungen']:
         bis = None
-        if w['regel'] == 'E1' and w.get('fz') in vehicles:
+        if pause:
+            pass
+        elif w['regel'] == 'E1' and w.get('fz') in vehicles:
             bis = now + tank_sekunden(vehicles[w['fz']])
         elif w['regel'] == 'E2' and mn['rate'] > 0:
             bis = now + (eintrag['eskalation']['schwelle'] - mn['brand']) / mn['rate']
