@@ -9,6 +9,10 @@ function showAccount({ name, developer, staff, hasPassword }) {
   $('accountControls').classList.toggle('hidden', Boolean(name));
   $('accountSession').classList.toggle('hidden', !name);
   $('signedInAs').textContent = name ? 'Angemeldet als ' + name : '';
+  // Benutzername immer sichtbar in der Kopfzeile, auch im Spiel
+  $('headerUser').textContent = name ? '👤 ' + name : '';
+  $('headerUser').title = name ? 'Angemeldet als ' + name : '';
+  $('headerUser').classList.toggle('hidden', !name);
   $('roomEntry').classList.toggle('hidden', !name);
   $('join').disabled = !name;
   $('createRoom').disabled = !name;
