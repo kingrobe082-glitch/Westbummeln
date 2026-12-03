@@ -83,6 +83,7 @@ WEATHER = ['Sonnig', 'Bewölkt', 'Regen', 'Nebel', 'Windig']
 # Fahrzeit = Ausrückzeit + Summe(Abschnittslänge / Geschwindigkeit der Straßenklasse) × Wetterfaktor.
 # Geschwindigkeiten je Klasse: game.strassen.SPEED. Weg und Fahrzeit stehen beim Alarm fest.
 DEPARTURE_TIME = 3  # Sekunden vom Alarm bis zur Abfahrt (nur Anfahrt, nicht Rückfahrt)
+ZUG_ABSTAND = 10  # Sekunden Abstand, mit dem Fahrzeuge derselben Wache zum selben Einsatz hintereinander fahren
 WEATHER_SLOWDOWN = {'Sonnig': 1, 'Bewölkt': 1.05, 'Regen': 1.25, 'Nebel': 1.4, 'Windig': 1.1}
 MUD_SLOWDOWN = 1.5  # Feld- und Schotterwege bei Regen zusätzlich (matschig)
 # Tempo je Fahrzeugart (Grafik aus game/flotte.py): kleine Führungs- und Notarztfahrzeuge sind wendiger,
@@ -600,12 +601,32 @@ def _depart(r, v, inc, now):
         legs = [(start, towed['base'], False), (towed['base'], inc['pos'], True)]
     else:
         legs = [(start, inc['pos'], False)]
-    _start_trip(v, 'anfahrt', *plan_legs(r, v, legs, departure_time(v) if on_station else 0), now)
+    route, times = plan_legs(r, v, legs, departure_time(v) if on_station else 0)
+    if on_station:
+        times = _im_zug(r, v, inc, route, times, now)
+    _start_trip(v, 'anfahrt', route, times, now)
     v['status'] = 3
     v.pop('alarmed_at', None)
     if towed:
         _follow(towed, v)
         towed['status'] = 3
+
+
+def _im_zug(r, v, inc, route, times, now):
+    """Fahrzeuge derselben Wache zum selben Einsatz fahren als Zug: jedes ZUG_ABSTAND Sekunden hinter dem
+    vorderen, auf demselben Weg ohne zu überholen (das langsamere gibt das Tempo vor). Liefert die Zeiten."""
+    vorne = [o for o in r['vehicles'].values()
+             if o is not v and o['phase'] == 'anfahrt' and o.get('incident') == inc['id'] and is_kfz(o)
+             and list(o['base']) == list(v['base']) and o.get('phase_times') and now < o.get('phase_until', 0)
+             and o.get('phase_from') == list(route[0])]
+    if not vorne:
+        return times
+    vorne = max(vorne, key=lambda o: o['phase_at'] + o['phase_times'][0])  # das zuletzt abgefahrene
+    seine = [vorne['phase_at'] + t - now + ZUG_ABSTAND for t in vorne['phase_times']]
+    if [list(p) for p in vorne['phase_route']] == [list(p) for p in route]:
+        return [round(max(t, s), 2) for t, s in zip(times, seine, strict=True)]
+    verzug = max(0, seine[0] - times[0])  # anderer Weg (z. B. Anhänger abholen): nur später losfahren
+    return [round(t + verzug, 2) for t in times]
 
 
 def departure_time(v):
@@ -1104,6 +1125,9 @@ def update(r, now=None):
         changed = True
     for inc in r['incidents']:
         if inc['closed']:
+            continue
+        if inc.get('pause_seit'):
+            inc['updated'] = now  # Maßnahmen pausiert: Lage und Fortschritt stehen still
             continue
         if massnahmen.ist_katalog(inc):
             _progress_katalog(r, inc, now)
@@ -1852,6 +1876,8 @@ def _work(r, pid, p, data, now, is_developer):
         raise ValueError('Bei diesem Einsatz wählst du die Maßnahmen unter „Meine Einsatzstelle“')
     if r['vehicles'][p['vehicle']]['status'] != 4:
         raise ValueError('Zuerst Status 4 geben (Einsatzstelle erreicht)')
+    if inc.get('pause_seit'):
+        raise ValueError(MASSNAHMEN_PAUSIERT)
     inc['working'] = True
     inc['updated'] = now
     emit(r, 'Einsatzleitung', f'{inc["title"]}: Maßnahmen eingeleitet.')
@@ -1887,12 +1913,45 @@ def _gf_vor_ort(r, p, data):
 
 def _massnahme(r, pid, p, data, now, is_developer):
     inc, v = _gf_vor_ort(r, p, data)
+    if inc.get('pause_seit'):
+        raise ValueError(MASSNAHMEN_PAUSIERT)
     emit(r, v['call'], massnahmen.starten(inc, v, str(data.get('key', '')), now, weather_work_factor(r)))
 
 
 def _massnahme_stop(r, pid, p, data, now, is_developer):
     inc, v = _gf_vor_ort(r, p, data)
     emit(r, v['call'], massnahmen.abbrechen(inc, v, str(data.get('key', ''))))
+
+
+MASSNAHMEN_PAUSIERT = 'Die Maßnahmen an diesem Einsatz sind pausiert – zuerst fortsetzen.'
+
+
+def _massnahmen_pause(r, pid, p, data, now, is_developer):
+    """Maßnahmen eines Einsatzes pausieren oder fortsetzen (Leitstelle oder GF mit Fahrzeug vor Ort).
+
+    Während der Pause stehen Fortschritt, Brand und Tanks still; laufende Maßnahmen frieren ein und
+    laufen beim Fortsetzen mit ihrer Restzeit weiter. Fahrten laufen normal weiter."""
+    inc = _open_incident(r, data)
+    v = r['vehicles'].get(p['vehicle'] or '')
+    gf_vor_ort = (p['role'] == 'gf' and v and v['id'] in inc['assigned'] and v.get('incident') == inc['id']
+                  and v['phase'] == 'vorort')
+    if r['dispatcher'] != pid and not gf_vor_ort:
+        raise ValueError('Pausieren können die Leitstelle und GF mit Fahrzeug an der Einsatzstelle')
+    paused = data.get('paused')
+    if not isinstance(paused, bool):
+        raise ValueError('Pause: ja oder nein fehlt')
+    if paused == bool(inc.get('pause_seit')):
+        return
+    wer = v['call'] if gf_vor_ort and r['dispatcher'] != pid else 'Leitstelle'
+    if paused:
+        inc['pause_seit'] = now
+        emit(r, wer, f'{inc["title"]} – {inc["address"]}: Maßnahmen pausiert.')
+    else:
+        pause = now - inc.pop('pause_seit')
+        if massnahmen.ist_katalog(inc):
+            massnahmen.verschieben(inc, pause)
+        inc['updated'] = now
+        emit(r, wer, f'{inc["title"]} – {inc["address"]}: Maßnahmen laufen weiter.')
 
 
 def _own_vehicle(r, p, message):
@@ -1976,6 +2035,7 @@ ACTIONS = {
     'work': _work,
     'massnahme': _massnahme,
     'massnahme_stop': _massnahme_stop,
+    'massnahmen_pause': _massnahmen_pause,
     'complete': _complete,
     'return_home': _return_home,
     'close': _close,

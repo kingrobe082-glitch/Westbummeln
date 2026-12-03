@@ -56,16 +56,33 @@ function sceneNachforderung(mn) {
 }
 
 // Kompakte Lage für alle in der Einsatzliste (game.js ruft das je Einsatz auf).
+// Maßnahmen pausieren/fortsetzen: Leitstelle oder GF mit Fahrzeug an der Einsatzstelle.
+function pauseControl(i) {
+  if (i.closed) return '';
+  const own = state.players.find(p => p.id === me);
+  const mine = state.vehicles.find(v => v.id === own?.vehicle);
+  const darf = own?.role === 'ls' || (own?.role === 'gf' && mine && mine.incident === i.id && mine.phase === 'vorort');
+  const pill = i.pause_seit ? '<span class="pill mnPaused">⏸ Maßnahmen pausiert</span>' : '';
+  const knopf = darf ? `<button type="button" class="mnPauseBtn" data-mnpause="${esc(i.id)}" data-paused="${i.pause_seit ? '1' : ''}">${
+    i.pause_seit ? '▶ Maßnahmen fortsetzen' : '⏸ Maßnahmen pausieren'}</button>` : '';
+  return pill || knopf ? `<div class="row mnPauseRow">${pill}${knopf}</div>` : '';
+}
+
+document.addEventListener('click', event => {
+  const b = event.target.closest('[data-mnpause]');
+  if (b) send('massnahmen_pause', {incident: b.dataset.mnpause, paused: !b.dataset.paused});
+});
+
 function incidentExtra(i) {
   if (i.closed) return i.bilanz ? bilanzCard(i) : '';
   const mn = i.massnahmen;
-  if (!mn) return '';
+  if (!mn) return pauseControl(i);
   const pflicht = mn.massnahmen.filter(m => m.pflicht).length;
   return `<div class="mn-line">${sceneAmpel(mn)}${sceneStichwort(mn)}
     <span>${esc(sceneBrand(mn))}</span><span>${esc(sceneWasser(mn))}</span>
     <span>Maßnahmen ${mn.erledigt}/${mn.massnahmen.length} ✅${mn.variante ? ' · ' + esc(mn.variante) : ''}</span>
     ${pflicht && mn.pflicht_offen.length ? `<span class="small">offen: ${mn.pflicht_offen.map(esc).join(', ')}</span>` : ''}
-  </div>${sceneWarnings(mn)}${sceneNachforderung(mn)}`;
+  </div>${pauseControl(i)}${sceneWarnings(mn)}${sceneNachforderung(mn)}`;
 }
 
 function mmss(sekunden) {
@@ -174,6 +191,7 @@ function renderScene() {
   const markup = `
     <div class="scene-head"><b>🧯 Meine Einsatzstelle</b>
       <span>${esc(incident.title)} – ${esc(incident.address)}${sceneStichwort(mn)}</span></div>
+    ${pauseControl(incident)}
     <div class="scene-lage">${sceneAmpel(mn)}<span data-scene="brand"></span><span data-scene="wasser"></span>
       <div class="tankbar" data-scene="tankbar" role="img"><span></span></div></div>
     <div class="small">Mein ${esc(vehicle.kind)}: ${crew}${mn.variante ? ' · Lage: ' + esc(mn.variante) : ''}</div>

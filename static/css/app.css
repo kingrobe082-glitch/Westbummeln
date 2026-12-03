@@ -355,3 +355,7 @@ body.settingsOpen{overflow:hidden}
 /* Pause für neue Einsätze (Raumverwaltung) */
 .pauseBanner{margin-top:8px;padding:6px 10px;border:1px solid #b8860b;border-radius:4px;background:#3a2e0a;color:#ffe7a3;font-weight:600}
 #pauseIncidents[aria-pressed="true"]{background:#7a5b0b;border-color:#b8860b;color:#fff}
+
+/* Maßnahmen pausieren (static/js/einsatzstelle.js pauseControl) */
+.mnPauseRow{align-items:center;gap:8px;margin:6px 0}
+.pill.mnPaused{background:#7a5b0b;color:#ffe7a3}
