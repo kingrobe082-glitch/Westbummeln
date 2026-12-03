@@ -371,9 +371,12 @@ def kette(stichwort):
 
 
 @lru_cache
-def regeln(stichwort):
-    """Alle Regeln eines Stichworts inklusive Basis-Stufen und besonderer Regelungen (nicht verändern: Cache)."""
-    alle = [r for s in kette(stichwort) for r in parse_alarm(STICHWORTE[s]['alarm'], s)]
+def regeln(stichwort, eigene=()):
+    """Alle Regeln eines Stichworts inklusive Basis-Stufen und besonderer Regelungen (nicht verändern: Cache).
+
+    eigene: Regeltexte eines Raums, die die AAO ersetzen, als Tupel ((Stichwort, Text), …) (Raumeinstellungen)."""
+    texte = dict(eigene)
+    alle = [r for s in kette(stichwort) for r in parse_alarm(texte.get(s, STICHWORTE[s]['alarm']), s)]
     for name, schwellen, einheit, typen, anzahl in BESONDERE:
         if not ab(stichwort, schwellen):
             continue
@@ -415,9 +418,41 @@ def passt_zum_ort(stichwort, ort):
     return not need or bool(set(need) & set(ORTE.get(ort, ())))
 
 
+EINHEIT_RE = re.compile(r'zuständig|alle LZ|(?:LZ[1-6]|FTZ)(?: oder (?:LZ[1-6]|FTZ))*')
+
+
+def bekannte_typen():
+    """Alle Fahrzeugtypen und Typgruppen, die in einer Regel vorkommen dürfen."""
+    typen = {typ for text in AAO_FLOTTE.values() for typ in (i.strip().split(' ', 1)[1] for i in text.split(','))}
+    typen |= {t for gruppe in TYPGRUPPEN.values() for t in gruppe} | {t for g in GLEICHWERTIG for t in g}
+    return {_norm(t) for t in typen | set(TYPGRUPPEN) | {'RTW', 'NEF'}}
+
+
+def pruefe_regel(text):
+    """Eigenen Regeltext (Raumeinstellungen) prüfen; ValueError mit verständlicher Meldung."""
+    text = str(text or '').strip()
+    if len(text) > 600:
+        raise ValueError('AAO-Regel ist zu lang (höchstens 600 Zeichen)')
+    try:
+        regeln_text = parse_alarm(text, 'Raumeinstellung')
+    except ValueError as error:
+        raise ValueError(f'{error} – Form: „Einheit: 1 Typ, 2 Typ; Einheit: …“') from None
+    if not regeln_text:
+        raise ValueError('AAO-Regel nicht lesbar – Form: „Einheit: 1 Typ, 2 Typ; Einheit: …“')
+    erlaubt = bekannte_typen()
+    for r in regeln_text:
+        if not EINHEIT_RE.fullmatch(r['einheit']):
+            raise ValueError(f'Unbekannte Einheit „{r["einheit"]}“ (zuständig, LZ1–LZ6, FTZ, alle LZ, „LZ1 oder LZ3“)')
+        for typ in r['typen'] + [t for v in r['sonder'].values() for t in v]:
+            if _norm(typ) not in erlaubt:
+                raise ValueError(f'Unbekannter Fahrzeugtyp „{typ}“')
+    return text
+
+
 def frontend_liste():
-    """Stichwortliste fürs Frontend (Auswahl der Leitstelle)."""
+    """Stichwortliste fürs Frontend (Auswahl der Leitstelle, Raumeinstellungen)."""
     return [{'key': k, 'name': s['name'], 'gruppe': s['gruppe'], 'beschreibung': s.get('beschreibung', ''),
+             'alarm': s['alarm'],
              'hinweis': s.get('hinweis', ''), 'basis': s.get('basis', ''), 'meldungen': meldungen(k)}
             for k, s in STICHWORTE.items()]
 
@@ -441,10 +476,10 @@ def _dist(a, b):
     return ((a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2) ** .5
 
 
-def _slots(stichwort, zust):
+def _slots(stichwort, zust, eigene=()):
     """Regeln in einzelne Plätze (je ein Fahrzeug) auflösen."""
     slots, alle_einheiten = [], []
-    for r in regeln(stichwort):
+    for r in regeln(stichwort, eigene):
         if r['alle']:
             alle_einheiten.append((r['einheit'], r))
             continue
@@ -471,7 +506,8 @@ def _slots(stichwort, zust):
     return slots, alle_einheiten
 
 
-def vorschlag(stichwort, fahrzeuge, *, ort=None, pos=None, frei=lambda v: True, bereits=(), bevorzugt=None, rd=None):
+def vorschlag(stichwort, fahrzeuge, *, ort=None, pos=None, frei=lambda v: True, bereits=(), bevorzugt=None, rd=None,
+              eigene=()):
     """Fahrzeuge für ein Stichwort nach AAO.
 
     fahrzeuge: alle Fahrzeuge (dicts mit id, typ/kind, einheit/unit, base). frei(v): alarmierbar?
@@ -492,7 +528,7 @@ def vorschlag(stichwort, fahrzeuge, *, ort=None, pos=None, frei=lambda v: True, 
         if v.get('base'):
             standorte.setdefault(einheit_von(v), v['base'])
     zust, nachbar = einsatzbereich(ort, pos, standorte)
-    slots, alle_einheiten = _slots(stichwort, zust)
+    slots, alle_einheiten = _slots(stichwort, zust, eigene)
     for typ, n in (rd or {}).items():
         slots += [{'einheiten': [RD_EINHEIT], 'typen': [typ], 'norm': [_norm(typ)], 'optional': False,
                    'bedingung': '', 'quelle': 'Rettungsdienst', 'zustaendig': False,
