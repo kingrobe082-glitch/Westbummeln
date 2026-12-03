@@ -447,4 +447,5 @@ def start_background():
         _started = True
         ensure_discord_room()
     engine.radio_hook = discord.post_radio
+    engine.alarm_hook = discord.post_alarm
     discord.start(from_discord)
