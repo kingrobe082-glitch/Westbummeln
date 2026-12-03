@@ -429,7 +429,7 @@ def test_ki_leitstelle_verteilt_einsaetze_auf_freie_spielerfahrzeuge(room, monke
     monkeypatch.setattr(engine, 'AI_INCIDENT_TYPES', [('F1 · Kleinbrand', 1)])
     zwei_gf_ohne_leitstelle(room)
     engine.update(room, NOW)
-    engine.update(room, NOW + 45)
+    engine.update(room, NOW + 250)
     first, second = room['incidents']
     assert {*first['assigned'], *second['assigned']} == {'LZ5-LF20Wald-1', 'GH2-LF10-1'}
 
@@ -547,23 +547,23 @@ def test_ki_abstand_wird_kuerzer_je_mehr_gf_frei_sind():
     assert engine.ai_incident_gap(r) == 40
     r, gfs = gf_raum(3)
     r['ai_gap'] = 40
-    assert engine.ai_incident_gap(r) == 10
+    assert engine.ai_incident_gap(r) == 16  # 40 / (1 + 3/2)
     r['vehicles'][gfs[0][2]]['phase'] = 'anfahrt'  # unterwegs = nicht frei
-    assert engine.ai_incident_gap(r) == 40 / 3
+    assert engine.ai_incident_gap(r) == 20
 
 
 def test_ki_obergrenze_offener_einsaetze_haengt_von_spielern_ab():
-    # mehrere kleine Einsätze gleichzeitig: Spielerfahrzeuge + 2
-    assert engine.ai_open_limit(gf_raum(0)[0]) == 3  # allein ohne Fahrzeug: höchstens 3
-    assert engine.ai_open_limit(gf_raum(1)[0]) == 3
-    assert engine.ai_open_limit(gf_raum(3)[0]) == 5
+    # mehrere kleine Einsätze gleichzeitig: Spielerfahrzeuge + 1
+    assert engine.ai_open_limit(gf_raum(0)[0]) == 2  # allein ohne Fahrzeug: höchstens 2
+    assert engine.ai_open_limit(gf_raum(1)[0]) == 2
+    assert engine.ai_open_limit(gf_raum(3)[0]) == 4
     assert engine.ai_open_limit(gf_raum(12)[0]) == 8
 
 
 def test_ki_obergrenze_greift_auch_wenn_niemand_arbeitet():
     # Die GF fahren hin, starten aber nie Maßnahmen: Einsätze bleiben offen, die KI legt nicht endlos nach.
     r, gfs = gf_raum(3)
-    assert spielen(r, gfs, 1800, arbeiten=False) == engine.ai_open_limit(r) == 5
+    assert spielen(r, gfs, 1800, arbeiten=False) == engine.ai_open_limit(r) == 4
     assert sum(not i['assigned'] for i in r['incidents']) <= engine.AI_MAX_WAITING
 
 
@@ -678,8 +678,8 @@ def test_ki_alarmiert_erst_jeden_einsatz_dann_nach(monkeypatch):
     first = r['incidents'][0]
     # Nur zwei GF-Löschfahrzeuge da; DLK und RTW fahren im Mehrspielerbetrieb mit KI-Besatzung.
     assert sorted(engine.rolle(r['vehicles'][vid]) for vid in first['assigned']) == ['dlk', 'fw', 'fw', 'rtw']
-    keep_online(r, *r['players'], now=NOW + 100)
-    engine.update(r, NOW + 100)  # weitere Einsätze: kein Löschfahrzeug frei, sie warten
+    keep_online(r, *r['players'], now=NOW + 300)
+    engine.update(r, NOW + 300)  # weitere Einsätze: kein Löschfahrzeug frei, sie warten
     assert len(r['incidents']) >= 2 and all(i['assigned'] == [] for i in r['incidents'][1:])
 
 

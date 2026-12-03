@@ -92,26 +92,47 @@ TOW_SLOWDOWN = 1.15  # Gespann (Zugfahrzeug mit Anhänger oder Abrollbehälter) 
 LEGACY_TRAVEL_TIME = 12  # Fahrten aus sehr alten Räumen ohne phase_until
 WORK_FACTOR = {'Sonnig': 1, 'Bewölkt': 1, 'Regen': .85, 'Nebel': .8, 'Windig': .9}
 # KI-Leitstelle (ohne menschliche Leitstelle). Die AI_*-Werte überschreibt westbummeln/settings.py per Env.
-# Abstand zwischen zwei Einsätzen: Zufall zwischen MIN und MAX Sekunden, geteilt durch (1 + freie GF-Fahrzeuge).
-AI_INCIDENT_MIN_GAP = 10
-AI_INCIDENT_MAX_GAP = 30
+# Abstand zwischen zwei Einsätzen: Zufall zwischen MIN und MAX Sekunden, geteilt durch (1 + freie GF-Fahrzeuge / 2).
+AI_INCIDENT_MIN_GAP = 90
+AI_INCIDENT_MAX_GAP = 240
 # Gleichzeitig offene KI-Einsätze: besetzte Fahrzeuge × PER_PLAYER + EXTRA, höchstens AI_MAX_OPEN.
 AI_MAX_OPEN_PER_PLAYER = 1
-AI_MAX_OPEN_EXTRA = 2
+AI_MAX_OPEN_EXTRA = 1
 AI_MAX_OPEN = 8
-AI_MAX_WAITING = 3  # kein neuer Einsatz, solange so viele noch ganz ohne Fahrzeug warten
+AI_MAX_WAITING = 2  # kein neuer Einsatz, solange so viele noch ganz ohne Fahrzeug warten
 AI_SETTINGS = ('AI_INCIDENT_MIN_GAP', 'AI_INCIDENT_MAX_GAP', 'AI_MAX_OPEN_PER_PLAYER', 'AI_MAX_OPEN_EXTRA',
                'AI_MAX_OPEN', 'AI_MAX_WAITING')
-AI_REINFORCE_BELOW = 50  # weitere Fahrzeuge alarmiert die KI nur, solange der Einsatz unter 50 % ist
-AI_DISPATCH_STEP = 4  # Sekunden zwischen zwei Nachalarmierungen zum selben Einsatz (nacheinander)
+AI_REINFORCE_BELOW = 35  # weitere Fahrzeuge alarmiert die KI nur, solange der Einsatz unter 35 % ist
+AI_DISPATCH_STEP = 10  # Sekunden zwischen zwei Nachalarmierungen zum selben Einsatz (nacheinander)
 DLK_BONUS = 1.4  # Brandbekämpfung mit Drehleiter vor Ort geht so viel schneller
 # Stichworte der KI-Leitstelle: (Stichwort, Häufigkeit) aus dem Einsatzkatalog (game.einsaetze),
 # vor allem kleine Einsätze. Fahrzeugbedarf, Dauer und Kartendarstellung stehen ebenfalls dort.
 AI_INCIDENT_TYPES = einsaetze.ki_typen()
+# Raumeinstellung „Stichworte“: Faktor auf die Häufigkeit, mit der die KI-Leitstelle ein Stichwort erzeugt.
+STICHWORT_FAKTOREN = (0, 0.5, 1, 2, 4)  # aus, selten, normal, oft, sehr oft
+RD_STICHWORT = 'RD'  # reine Rettungsdienst-Einsätze (kein AAO-Stichwort)
+
+
+def ki_stichwort(title):
+    """Stichwort eines KI-Einsatztyps für die Raumeinstellung; reine RD-Einsätze → 'RD'."""
+    return aao.stichwort_aus_titel(title) or RD_STICHWORT
+
+
+def ki_stichworte():
+    """Stichworte, die die KI-Leitstelle erzeugen kann, mit Beispielen (fürs Einstellungsfenster)."""
+    result = {}
+    for title, weight in AI_INCIDENT_TYPES:
+        key = ki_stichwort(title)
+        entry = result.setdefault(key, {
+            'key': key, 'name': aao.STICHWORTE[key]['name'] if key in aao.STICHWORTE else 'Rettungsdienst',
+            'beispiele': [], 'gewicht': 0})
+        entry['beispiele'].append(title.split('·', 1)[-1].strip())
+        entry['gewicht'] += weight
+    return list(result.values())
 VOICE_SIGNALS = ('offer', 'answer', 'candidate', 'bye', 'channel')
 DISPATCHER_ONLY = 'Nur die besetzte Leitstelle darf diese Aktion ausführen'
 UNCHANGED = object()  # Rückgabe einer Aktion, die den Raum nicht verändert hat (rev bleibt gleich)
-NACHFORDERUNG_KI_DELAY = 10  # so lange nach einer Nachforderung alarmiert die KI-Leitstelle nach
+NACHFORDERUNG_KI_DELAY = 25  # so lange nach einer Nachforderung alarmiert die KI-Leitstelle nach
 
 
 def _radio_noop(room_code, entry):
@@ -876,9 +897,9 @@ def ai_open_limit(r):
 
 
 def ai_incident_gap(r):
-    """Sekunden bis zum nächsten KI-Einsatz: der ausgeloste Abstand, kürzer je mehr GF-Fahrzeuge frei sind."""
+    """Sekunden bis zum nächsten KI-Einsatz: der ausgeloste Abstand, etwas kürzer je mehr GF-Fahrzeuge frei sind."""
     free = sum(1 for v in _crews(r) if _free(v))
-    return r.get('ai_gap', AI_INCIDENT_MIN_GAP) / (1 + free)
+    return r.get('ai_gap', AI_INCIDENT_MIN_GAP) / (1 + free / 2)
 
 
 def _ai_rng(r):
@@ -898,7 +919,12 @@ def _ai_new_incident(r, now):
         return False
     name, x, y = rng.choice(locations)
     # Ortsbedingung der AAO: VEG nur an Feld/Wald, Schiene nur an einer Bahnstrecke (gibt es nicht).
-    types = [t for t in AI_INCIDENT_TYPES if aao.passt_zum_ort(aao.stichwort_aus_titel(t[0]), name)]
+    faktoren = r.get('stichwort_faktor', {})
+    types = [(title, weight * faktoren.get(ki_stichwort(title), 1)) for title, weight in AI_INCIDENT_TYPES
+             if aao.passt_zum_ort(aao.stichwort_aus_titel(title), name)]
+    types = [t for t in types if t[1] > 0]
+    if not types:
+        return False  # alle passenden Stichworte in den Raumeinstellungen abgeschaltet
     title, _ = rng.choices(types, weights=[t[1] for t in types])[0]
     inc = new_incident(title, name, [x, y], 'KI-Leitstelle', now, seed=f'{r["ai_seed"]}:{r["ai_seq"]}')
     r['incidents'].append(inc)
@@ -917,8 +943,9 @@ def run_ai(r, now):
     changed = False
     open_incidents = [i for i in r['incidents'] if not i['closed']]
     waiting = sum(1 for i in open_incidents if not i['assigned'])
-    if (now - r['ai_last'] >= ai_incident_gap(r) and len(open_incidents) < ai_open_limit(r)
-            and waiting < AI_MAX_WAITING):
+    # Pause (Raumeinstellung): keine neuen KI-Einsätze; laufende werden weiter bearbeitet.
+    if (not r.get('einsatz_pause') and now - r['ai_last'] >= ai_incident_gap(r)
+            and len(open_incidents) < ai_open_limit(r) and waiting < AI_MAX_WAITING):
         changed = _ai_new_incident(r, now)
     open_incidents = [i for i in r['incidents'] if not i['closed']]
     if not _crews(r) and ai_mode(r):
@@ -1318,6 +1345,8 @@ def snapshot(r, now=None, fleet_rev=None):
         'discord_alarm': bool(r.get('discord_alarm_webhook')),
         'channels': r['channels'],
         'aao_eigen': r.get('aao', {}),
+        'stichwort_faktor': r.get('stichwort_faktor', {}),
+        'einsatz_pause': bool(r.get('einsatz_pause')),
         'roles': r['roles'],
         'weather': r['weather'],
         'tank_voll': {kind: tank for kind in {v['kind'] for v in FLEET}
@@ -1407,6 +1436,33 @@ def _settings(r, pid, data, now):
             eigene.pop(stichwort, None)
         else:
             eigene[stichwort] = aao.pruefe_regel(text)
+    elif kind == 'pause':
+        paused = data.get('paused')
+        if not isinstance(paused, bool):
+            raise ValueError('Pause: ja oder nein fehlt')
+        if paused != bool(r.get('einsatz_pause')):
+            r['einsatz_pause'] = paused
+            if not paused:
+                r['ai_last'] = now  # nach dem Fortsetzen nicht sofort einen Einsatz nachholen
+            emit(r, 'System', 'Neue Einsätze sind pausiert. Laufende Einsätze gehen weiter.' if paused
+                 else 'Neue Einsätze laufen wieder.')
+    elif kind == 'stichworte':
+        # Häufigkeit je Stichwort für die KI-Leitstelle; 1 (normal) wird nicht gespeichert.
+        faktoren = data.get('faktoren')
+        if not isinstance(faktoren, dict):
+            raise ValueError('Stichwort-Einstellung fehlt')
+        erlaubt = {entry['key'] for entry in ki_stichworte()}
+        neu = {}
+        for key, faktor in faktoren.items():
+            if key not in erlaubt:
+                raise ValueError(f'Unbekanntes Stichwort „{str(key)[:20]}“')
+            if isinstance(faktor, bool) or faktor not in STICHWORT_FAKTOREN:
+                raise ValueError('Ungültige Häufigkeit')
+            if faktor != 1:
+                neu[key] = faktor
+        if len(erlaubt - {k for k, f in neu.items() if f == 0}) == 0:
+            raise ValueError('Mindestens ein Stichwort muss eingeschaltet bleiben.')
+        r['stichwort_faktor'] = neu
     elif kind == 'channels':
         channels = data.get('channels')
         if not isinstance(channels, list) or not 1 <= len(channels) <= 8:

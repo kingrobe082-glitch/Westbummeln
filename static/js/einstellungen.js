@@ -1,5 +1,5 @@
 'use strict';
-// Raumeinstellungen für die Raumverwaltung: AAO, Fahrzeuge, Funkkanäle, Wetter, Discord.
+// Raumeinstellungen für die Raumverwaltung: AAO, Stichworte, Fahrzeuge, Funkkanäle, Wetter, Discord.
 // Gespeichert wird über die Aktion „settings“ (game/engine.py, _settings); nur die Raumverwaltung darf das.
 // Die Fenster-Inhalte werden beim Öffnen und nach dem Speichern neu gezeichnet, nicht bei jeder Abfrage,
 // damit Eingaben nicht verloren gehen.
@@ -71,6 +71,53 @@ const WBEinstellungen = (() => {
     $('aaoSelect')?.addEventListener('change', e => { aaoKey = e.target.value; draw(); });
     $('aaoSave')?.addEventListener('click', () => save({kind: 'aao', stichwort: aaoKey, alarm: $('aaoText').value}));
     $('aaoReset')?.addEventListener('click', () => save({kind: 'aao', stichwort: aaoKey, alarm: ''}));
+  }
+
+  // ------------------------------------------------------------ Stichworte (Häufigkeit für die KI-Leitstelle)
+  const HAEUFIGKEIT = [[0, 'Aus'], [0.5, 'Selten'], [1, 'Normal'], [2, 'Oft'], [4, 'Sehr oft']];
+  let KI = null;
+  const kiListe = () => {
+    if (!KI) { try { KI = JSON.parse($('kiStichwortData').textContent); } catch { KI = []; } }
+    return KI;
+  };
+  let faktoren = null;  // Entwurf bis „Speichern“
+
+  function drawStichworte() {
+    const liste = kiListe();
+    if (!liste.length) return '<p class="small">Keine Stichworte geladen.</p>';
+    faktoren = faktoren || {...(state?.stichwort_faktor || {})};
+    const f = key => faktoren[key] ?? 1;
+    const summe = liste.reduce((s, e) => s + e.gewicht * f(e.key), 0);
+    const rows = liste.map(e => {
+      const anteil = summe ? Math.round(100 * e.gewicht * f(e.key) / summe) : 0;
+      return `<div class="settingsStichwort${f(e.key) === 0 ? ' off' : ''}">
+        <div><b>${escape(e.key)}</b> · ${escape(e.name)}<div class="small">${escape(e.beispiele.join(', '))}</div></div>
+        <span class="small swAnteil" title="Anteil an neuen KI-Einsätzen">${f(e.key) === 0 ? '–' : `≈ ${anteil} %`}</span>
+        <select class="swFaktor" data-key="${escape(e.key)}" aria-label="Häufigkeit ${escape(e.key)}">
+          ${HAEUFIGKEIT.map(([wert, text]) => `<option value="${wert}" ${wert === f(e.key) ? 'selected' : ''}>${text}</option>`).join('')}
+        </select></div>`;
+    }).join('');
+    const geaendert = liste.some(e => f(e.key) !== 1);
+    return `<p class="small">Welche Einsätze die KI-Leitstelle in diesem Raum erzeugt und wie oft. Einsätze, die die Leitstelle selbst anlegt, sind davon nicht betroffen.</p>
+      <div class="settingsStichworte">${rows}</div>
+      <div class="row"><button type="button" id="swSave">Speichern</button>
+        <button type="button" id="swReset" ${geaendert ? '' : 'disabled'}>Alle auf Normal</button>
+        <button type="button" id="swDiscard">Verwerfen</button></div>`;
+  }
+
+  function bindStichworte() {
+    modal().querySelectorAll('.swFaktor').forEach(select => select.addEventListener('change', () => {
+      faktoren[select.dataset.key] = Number(select.value);
+      draw();
+    }));
+    $('swSave')?.addEventListener('click', async () => {
+      const entwurf = faktoren;
+      faktoren = null;
+      await save({kind: 'stichworte', faktoren: entwurf});
+      if ($('settingsNotice').classList.contains('error')) { faktoren = entwurf; draw(); }
+    });
+    $('swReset')?.addEventListener('click', () => { faktoren = {}; draw(); });
+    $('swDiscard')?.addEventListener('click', () => { faktoren = null; draw(); });
   }
 
   // ------------------------------------------------------------ Fahrzeuge
@@ -147,7 +194,7 @@ const WBEinstellungen = (() => {
   }
 
   // ------------------------------------------------------------ Zeichnen
-  const PANES = {aao: [drawAao, bindAao], fahrzeuge: [drawFahrzeuge, bindFahrzeuge], funk: [drawFunk, bindFunk],
+  const PANES = {aao: [drawAao, bindAao], stichworte: [drawStichworte, bindStichworte], fahrzeuge: [drawFahrzeuge, bindFahrzeuge], funk: [drawFunk, bindFunk],
                  wetter: [drawWetter, bindWetter]};
 
   function draw() {

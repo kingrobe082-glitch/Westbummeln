@@ -20,7 +20,8 @@ ROOM_RE = re.compile(r'[A-Z0-9-]{2,16}')
 def index(request):
     # Feste Daten gehen einmal mit der Seite, nicht mit jeder Abfrage: AAO-Stichwörter und Flotte
     # (Einheiten, Standort-Schilder).
-    response = render(request, 'index.html', {'aao': aao.frontend_liste(), 'flotte': flotte.frontend_daten()})
+    response = render(request, 'index.html', {'aao': aao.frontend_liste(), 'flotte': flotte.frontend_daten(),
+                                              'ki_stichworte': engine.ki_stichworte()})
     response['Cache-Control'] = 'no-cache'
     return response
 
