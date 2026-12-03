@@ -353,3 +353,20 @@ def test_admin_im_eigenen_raum_eines_anderen_hat_keine_sonderrechte():
     assert r['admin'] == anna
     with pytest.raises(ValueError):
         act(r, 9, robin, 'kick', name='Robin', target=anna)
+
+
+# ------------------------------------------------------------------ Zurück zur Startseite
+
+def test_spieler_verlaesst_raum_selbst_und_gibt_leitstelle_und_fahrzeug_frei():
+    r, anna = create(1, 'Anna')
+    ben, cleo = join(r, 2, 'Ben'), join(r, 3, 'Cleo')
+    act(r, 2, ben, 'take_ls', name='Ben')
+    vid = next(v['id'] for v in r['vehicles'].values() if v['seats'] > 0)
+    act(r, 3, cleo, 'claim', name='Cleo', vehicle=vid)
+    act(r, 2, ben, 'leave_room', name='Ben')
+    act(r, 3, cleo, 'leave_room', name='Cleo')
+    assert ben not in r['players'] and cleo not in r['players']
+    assert r['dispatcher'] is None and r['vehicles'][vid]['owner'] is None
+    assert any('hat den Raum verlassen' in e['message'] for e in r['radio'])
+    # wieder hinein mit dem Raumcode geht (keine Sperre)
+    assert join(r, 2, 'Ben') in r['players']

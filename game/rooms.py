@@ -264,7 +264,13 @@ def _unban(r, pid, p, data, now):
     engine.emit(r, 'System', f'Die Sperre für {name} wurde aufgehoben.')
 
 
-ROOM_ACTIONS = {'kick': _kick, 'transfer_owner': _transfer_owner, 'unban': _unban}
+def _leave_room(r, pid, p, data, now):
+    """Spieler verlässt den Raum selbst (Knopf „Startseite“): Leitstelle und Fahrzeug werden frei."""
+    freed = _remove_player(r, p, now)
+    engine.emit(r, 'System', f'{p["name"]} hat den Raum verlassen.' + _freed_text(freed))
+
+
+ROOM_ACTIONS = {'kick': _kick, 'transfer_owner': _transfer_owner, 'unban': _unban, 'leave_room': _leave_room}
 
 
 # ------------------------------------------------------------------ Datenschutz (Konto löschen, Export)
