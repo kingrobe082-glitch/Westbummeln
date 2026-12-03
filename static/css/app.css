@@ -344,3 +344,14 @@ body.settingsOpen{overflow:hidden}
 .roomListItem:first-child{border-top:0}
 .roomListItem.public b{color:var(--primary)}
 .roomListItem .pill{margin-left:4px}
+
+/* Raumeinstellungen: Stichworte (Häufigkeit für die KI-Leitstelle) */
+.settingsStichworte{max-height:50vh;overflow:auto;margin:8px 0;border-top:1px solid var(--line)}
+.settingsStichwort{display:grid;grid-template-columns:1fr 60px 120px;gap:8px;align-items:center;padding:6px 0;border-bottom:1px solid var(--line)}
+.settingsStichwort.off>div:first-child{opacity:.5}
+.settingsStichwort .swAnteil{text-align:right}
+@media(max-width:600px){.settingsStichwort{grid-template-columns:1fr 100px}.settingsStichwort .swAnteil{display:none}}
+
+/* Pause für neue Einsätze (Raumverwaltung) */
+.pauseBanner{margin-top:8px;padding:6px 10px;border:1px solid #b8860b;border-radius:4px;background:#3a2e0a;color:#ffe7a3;font-weight:600}
+#pauseIncidents[aria-pressed="true"]{background:#7a5b0b;border-color:#b8860b;color:#fff}

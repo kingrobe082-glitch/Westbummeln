@@ -119,11 +119,11 @@ $('players').querySelectorAll('[data-ban]').forEach(b=>b.onclick=()=>{if(confirm
 $('players').querySelectorAll('[data-owner]').forEach(b=>b.onclick=()=>{if(confirm('Raumverwaltung an '+nameOf(b.dataset.owner)+' übertragen? Du verlierst die Verwaltungsrechte.'))send('transfer_owner',{target:b.dataset.owner})});
 $('bannedList').querySelectorAll('[data-unban]').forEach(b=>b.onclick=()=>send('unban',{account:b.dataset.unban}));
 // Discord-Alarmkanal: nur die Raumverwaltung sieht und ändert ihn; die Adresse selbst kommt nie zurück.
-$('discordAlarmBox').classList.toggle('hidden',!owner);if(typeof WBEinstellungen!=='undefined')WBEinstellungen.sync(owner);
+$('discordAlarmBox').classList.toggle('hidden',!owner);$('pauseIncidents').classList.toggle('hidden',!owner);$('pauseIncidents').textContent=state.einsatz_pause?'▶ Einsätze fortsetzen':'⏸ Neue Einsätze pausieren';$('pauseIncidents').setAttribute('aria-pressed',String(!!state.einsatz_pause));$('pauseBanner').classList.toggle('hidden',!state.einsatz_pause);if(typeof WBEinstellungen!=='undefined')WBEinstellungen.sync(owner);
 $('discordAlarmState').textContent=state.discord_alarm?'✅ Alarmkanal ist eingerichtet. Eine neue Adresse ersetzt die alte.':'Noch kein Alarmkanal eingerichtet.';
 $('discordAlarmTest').disabled=!state.discord_alarm;$('discordAlarmRemove').disabled=!state.discord_alarm}
 $('discordAlarmSave').onclick=async()=>{const url=$('discordAlarmUrl').value.trim();if(!url){notice('Bitte die Webhook-Adresse aus Discord einfügen.');return}await send('settings',{kind:'discord_alarm',url});if(state?.discord_alarm)$('discordAlarmUrl').value=''};
-$('discordAlarmTest').onclick=()=>send('settings',{kind:'discord_test'});
+$('pauseIncidents').onclick=()=>send('settings',{kind:'pause',paused:!state?.einsatz_pause});$('discordAlarmTest').onclick=()=>send('settings',{kind:'discord_test'});
 $('discordAlarmRemove').onclick=()=>{if(confirm('Discord-Alarmkanal für diesen Raum entfernen?'))send('settings',{kind:'discord_alarm',url:''})};
 $('takeLs').onclick=()=>send('take_ls', {
   replace_dispatcher: developerAccount ? state?.dispatcher : null
