@@ -721,7 +721,8 @@ def aao_vorschlag(r, inc, stichwort, address, title='', alle_bisherigen=False):
         kind = einordnen_mit_stichwort(stichwort, title)
     v = aao.vorschlag(stichwort, r['vehicles'].values(), ort=address, pos=inc['pos'] if inc else None,
                       frei=_free, bereits=bereits,
-                      bevorzugt=lambda x: bool(x['owner']), rd=rd_bedarf(stichwort, kind))
+                      bevorzugt=lambda x: bool(x['owner']), rd=rd_bedarf(stichwort, kind),
+                      eigene=tuple(sorted(r.get('aao', {}).items())))
     _nur_ein_elw(r, inc, v)
     return v
 
@@ -1316,6 +1317,7 @@ def snapshot(r, now=None, fleet_rev=None):
         'admin': r['admin'],
         'discord_alarm': bool(r.get('discord_alarm_webhook')),
         'channels': r['channels'],
+        'aao_eigen': r.get('aao', {}),
         'roles': r['roles'],
         'weather': r['weather'],
         'tank_voll': {kind: tank for kind in {v['kind'] for v in FLEET}
@@ -1394,6 +1396,17 @@ def _settings(r, pid, data, now):
         v['call'] = call
         v['seats'] = seats
         r['fleet_rev'] = r.get('fleet_rev', 0) + 1
+    elif kind == 'aao':
+        # Eigene AAO-Regel für ein Stichwort in diesem Raum; leer oder gleich dem Standard = Standard.
+        stichwort = aao.normalisiere(data.get('stichwort'))
+        if stichwort not in aao.STICHWORTE:
+            raise ValueError('Unbekanntes Stichwort')
+        text = str(data.get('alarm', '')).strip()
+        eigene = r.setdefault('aao', {})
+        if not text or text == aao.STICHWORTE[stichwort]['alarm']:
+            eigene.pop(stichwort, None)
+        else:
+            eigene[stichwort] = aao.pruefe_regel(text)
     elif kind == 'channels':
         channels = data.get('channels')
         if not isinstance(channels, list) or not 1 <= len(channels) <= 8:
