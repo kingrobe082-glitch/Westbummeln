@@ -7,6 +7,7 @@ from django.views.decorators.cache import never_cache
 from django.views.decorators.csrf import ensure_csrf_cookie
 
 from game import aao, engine, flotte, rooms
+from moderation import roles
 from westbummeln.security import ip_limit
 from westbummeln.views import BAD_REQUEST, account_id, json_reply, not_found, read_json
 
@@ -44,6 +45,8 @@ def api(request):
         # Besetzte Leitstelle übernehmen dürfen Moderatoren und Admins. Nur bei Bedarf prüfen:
         # /api wird von jedem Spieler mehrmals pro Sekunde abgefragt.
         can_take_over = action == 'take_ls' and user.has_perm('moderation.take_over_dispatch')
+        # Admins (Superuser oder Gruppe „Admin“) verwalten den öffentlichen Raum; geprüft nur beim Beitreten.
+        site_admin = action == 'join' and roles.role_of(user) == roles.ADMIN
         now = time.time()
         with rooms.lock:
             rooms.sweep(now)
@@ -53,7 +56,7 @@ def api(request):
                 r = rooms.get_room(code)
                 engine.clean_offline(r, now)
                 engine.update(r, now)
-                result = rooms.handle(r, data, user.pk, user.username, can_take_over, now)
+                result = rooms.handle(r, data, user.pk, user.username, can_take_over, now, site_admin)
             # Antwort noch unter der Sperre serialisieren, damit kein anderer Thread dazwischenfunkt.
             return json_reply(result)
     except rooms.KickedError as error:

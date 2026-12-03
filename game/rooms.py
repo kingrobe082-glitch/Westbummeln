@@ -124,23 +124,35 @@ def sweep(now):
 def sync_admin(r):
     """`admin` (Spieler-ID der Raumverwaltung) aus dem Besitzerkonto ableiten.
 
-    Ohne Besitzer (Discord-Raum) bleibt das bisherige Verhalten: der erste anwesende Spieler."""
+    Ohne Besitzer (öffentlicher Discord-Raum): ein anwesender Admin (Superuser oder Gruppe „Admin“, beim
+    Beitreten als site_admin markiert) verwaltet den Raum; sonst wie bisher der erste anwesende Spieler."""
     owner = r['owner_account']
     if owner is not None:
         r['admin'] = next((pid for pid, p in r['players'].items() if p['account'] == owner), None)
+        return
+    site_admin = next((pid for pid, p in r['players'].items() if p.get('site_admin')), None)
+    current = r['players'].get(r['admin'])
+    if site_admin and not (current and current.get('site_admin')):
+        r['admin'] = site_admin
     elif r['admin'] not in r['players']:
         r['admin'] = next(iter(r['players']), None)
 
 
+def _site_admin_account(r, account_id):
+    return any(p['account'] == account_id and p.get('site_admin') for p in r['players'].values())
+
+
 def room_info(r, account_id):
     """Zusätzliche Felder für den Snapshot."""
-    info = {'code': r['code'], 'owner_name': r['owner_name'] or None, 'permanent': r['permanent']}
-    if r['owner_account'] is not None and account_id == r['owner_account']:
+    info = {'code': r['code'], 'owner_name': r['owner_name'] or None, 'permanent': r['permanent'],
+            'site_admin': _site_admin_account(r, account_id)}
+    if (r['owner_account'] is not None and account_id == r['owner_account']) or (
+            r['owner_account'] is None and _site_admin_account(r, account_id)):
         info['banned'] = [{'account': account, 'name': name} for account, name in r['banned'].items()]
     return info
 
 
-def join(r, account_id, name, is_developer, now):
+def join(r, account_id, name, is_developer, now, site_admin=False):
     if account_id in r['banned']:
         raise ValueError(BANNED)
     existing = next((p for p in r['players'].values() if p['account'] == account_id), None)
@@ -148,11 +160,15 @@ def join(r, account_id, name, is_developer, now):
         # Gleiches Konto (neuer Tab, Reload): alte Spieler-ID statt zweitem Eintrag.
         existing['last'] = now
         existing['name'] = name
+        existing['site_admin'] = bool(site_admin)
+        sync_admin(r)
         return {'id': existing['id'], 'state': engine.snapshot(r)}
     limit = settings.ROOM_MAX_PLAYERS
     if len(r['players']) >= limit:
         raise ValueError(f'Der Raum ist voll (höchstens {limit} Spieler).')
     result = engine.handle(r, {'action': 'join'}, account_id, name, is_developer, now)
+    if site_admin:
+        r['players'][result['id']]['site_admin'] = True
     sync_admin(r)
     result['state'] = engine.snapshot(r)
     return result
@@ -170,6 +186,8 @@ def _player(r, data, account_id):
 
 
 def _require_owner(r, p):
+    if r['owner_account'] is None and p.get('site_admin') and r['admin'] == p['id']:
+        return  # Admin verwaltet den öffentlichen Raum
     if r['owner_account'] is None or p['account'] != r['owner_account']:
         raise ValueError(OWNER_ONLY)
 
@@ -225,6 +243,8 @@ def _freed_text(freed):
 
 def _transfer_owner(r, pid, p, data, now):
     _require_owner(r, p)
+    if r['owner_account'] is None:
+        raise ValueError('Der öffentliche Raum gehört niemandem – die Verwaltung hat dort, wer Admin ist.')
     target = _target(r, p, data)
     limit = settings.ROOM_MAX_PER_ACCOUNT
     if owned_rooms(target['account']) >= limit:
@@ -299,14 +319,14 @@ def account_rooms(account_id):
         return found
 
 
-def handle(r, data, account_id, name, is_developer, now):
+def handle(r, data, account_id, name, is_developer, now, site_admin=False):
     """Eine /api-Aktion in einem bestehenden Raum ausführen. Nur unter `lock` aufrufen.
 
     Der Aufrufer hat engine.clean_offline und engine.update bereits ausgeführt."""
     sync_admin(r)
     action = data.get('action')
     if action == 'join':
-        result = join(r, account_id, name, is_developer, now)
+        result = join(r, account_id, name, is_developer, now, site_admin)
     else:
         pid, p = _player(r, data, account_id)
         handler = ROOM_ACTIONS.get(action)

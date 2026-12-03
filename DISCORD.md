@@ -48,6 +48,9 @@ Der Bot liest den Kanal alle 3 Sekunden mit. Nachrichten von Bots und Webhooks w
 
 Das Spiel speichert nur die Discord-ID und den Namen, keine Tokens. Der Spielername wird aus dem Discord-Benutzernamen gebildet. Ist er schon vergeben, kommt ein Zusatz wie `-a3f1` dazu.
 
+## Öffentlicher Raum: Verwaltung
+Der Raum aus `DISCORD_ROOM` gehört niemandem. Ist ein Konto mit der Rolle **Admin** im Raum (das Entwicklerkonto aus `DEVELOPER_USERNAME` oder ein Konto in der Gruppe „Admin“, vergeben unter `/admin`), verwaltet es den Raum: Raumeinstellungen, Spieler entfernen und sperren. Den Besitz übertragen geht dort nicht. Ohne Admin im Raum bleibt es wie bisher.
+
 ## Grenzen
 - **Sprachfunk:** Das Spiel kann keinen Ton zwischen dem Spiel und einem Discord-Sprachkanal übertragen. Mit `DISCORD_VOICE_URL` bekommen Spieler einen Knopf, der den Discord-Sprachkanal öffnet.
 - **Neustart:** Während eines Deploys oder Neustarts (wenige Sekunden) spiegelt der Server nichts. Nachrichten aus dieser Zeit werden nicht nachgeholt.
