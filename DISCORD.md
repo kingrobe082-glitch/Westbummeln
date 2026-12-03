@@ -23,6 +23,9 @@ Gespiegelt werden Funksprüche, Einsätze, Alarme und Status. Wetter-Meldungen n
 Pings (`@everyone`) und Link-Vorschauen sind abgeschaltet.
 
 ## 1b. Alarm-Kanal (zweiter Webhook)
+**Am einfachsten im Spiel:** Als Raumverwaltung unter **Raum und Rolle → Discord-Alarmkanal** die Webhook-URL einfügen, **Speichern**, dann **Testalarm senden**. Das gilt nur für diesen Raum; die Adresse bleibt auf dem Server, Mitspieler sehen sie nicht. Ohne Eintrag im Raum gilt die Server-Einstellung unten.
+
+Oder für alle Räume (bzw. `DISCORD_ROOM`) auf dem Server:
 1. In Discord einen eigenen Kanal anlegen, z. B. `#alarm`, und dort wie oben einen **Webhook** erstellen und die URL kopieren.
 2. In `.env` `DISCORD_ALARM_WEBHOOK_URL` setzen (mit `DISCORD_ROOM` gilt er nur für diesen Raum, sonst für alle Räume mit `[Raumcode]`).
 

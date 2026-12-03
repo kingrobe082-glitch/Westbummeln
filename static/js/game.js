@@ -113,7 +113,14 @@ const nameOf=id=>state.players.find(p=>p.id===id)?.name||'';
 $('players').querySelectorAll('[data-kick]').forEach(b=>b.onclick=()=>{if(confirm(nameOf(b.dataset.kick)+' aus dem Raum entfernen?'))send('kick',{target:b.dataset.kick})});
 $('players').querySelectorAll('[data-ban]').forEach(b=>b.onclick=()=>{if(confirm(nameOf(b.dataset.ban)+' entfernen und für diesen Raum sperren?'))send('kick',{target:b.dataset.ban,ban:true})});
 $('players').querySelectorAll('[data-owner]').forEach(b=>b.onclick=()=>{if(confirm('Raumverwaltung an '+nameOf(b.dataset.owner)+' übertragen? Du verlierst die Verwaltungsrechte.'))send('transfer_owner',{target:b.dataset.owner})});
-$('bannedList').querySelectorAll('[data-unban]').forEach(b=>b.onclick=()=>send('unban',{account:b.dataset.unban}))}
+$('bannedList').querySelectorAll('[data-unban]').forEach(b=>b.onclick=()=>send('unban',{account:b.dataset.unban}));
+// Discord-Alarmkanal: nur die Raumverwaltung sieht und ändert ihn; die Adresse selbst kommt nie zurück.
+$('discordAlarmBox').classList.toggle('hidden',!owner);
+$('discordAlarmState').textContent=state.discord_alarm?'✅ Alarmkanal ist eingerichtet. Eine neue Adresse ersetzt die alte.':'Noch kein Alarmkanal eingerichtet.';
+$('discordAlarmTest').disabled=!state.discord_alarm;$('discordAlarmRemove').disabled=!state.discord_alarm}
+$('discordAlarmSave').onclick=async()=>{const url=$('discordAlarmUrl').value.trim();if(!url){notice('Bitte die Webhook-Adresse aus Discord einfügen.');return}await send('settings',{kind:'discord_alarm',url});if(state?.discord_alarm)$('discordAlarmUrl').value=''};
+$('discordAlarmTest').onclick=()=>send('settings',{kind:'discord_test'});
+$('discordAlarmRemove').onclick=()=>{if(confirm('Discord-Alarmkanal für diesen Raum entfernen?'))send('settings',{kind:'discord_alarm',url:''})};
 $('takeLs').onclick=()=>send('take_ls', {
   replace_dispatcher: developerAccount ? state?.dispatcher : null
 });$('leaveLs').onclick=()=>send('leave_ls');$('goGf').onclick=()=>{$('vehiclesPanel').scrollIntoView({behavior:'smooth'})};$('send').onclick=()=>{let msg=$('message').value;if(msg.trim())send('radio',{message:msg});$('message').value=''};$('message').onkeydown=e=>{if(e.key==='Enter')$('send').click()};$('release').onclick=()=>send('release');

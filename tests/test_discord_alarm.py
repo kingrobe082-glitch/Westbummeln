@@ -108,3 +108,67 @@ def test_markdown_und_erwaehnungen_werden_entschaerft():
     [body] = discord.alarm_payloads([event])
     desc = body['embeds'][0]['description']
     assert '@everyone' not in desc and '\\*\\*fett\\*\\*' in desc
+
+
+# ------------------------------------------------------------ Raumeinstellungen: Alarmkanal je Raum
+
+HOOK = 'https://discord.com/api/webhooks/123456789012345678/abcdefghijklmnopqrstuvwxyz_ABCDEF-123'
+
+
+def raum_mit_verwaltung():
+    r = engine.new_room('K7M2QX')
+    r['weather_mode'] = 'manual'
+    anna, ben = join(r, 1, 'Anna'), join(r, 2, 'Ben')
+    assert r['admin'] == anna
+    return r, anna, ben
+
+
+def test_verwaltung_speichert_webhook_snapshot_zeigt_nur_ja_nein(events):
+    r, anna, ben = raum_mit_verwaltung()
+    act(r, anna, 1, 'settings', kind='discord_alarm', url=HOOK)
+    assert r['discord_alarm_webhook'] == HOOK
+    snap = engine.snapshot(r, NOW)
+    assert snap['discord_alarm'] is True
+    assert HOOK not in str(snap)
+    act(r, anna, 1, 'settings', kind='discord_alarm', url='')
+    assert 'discord_alarm_webhook' not in r and engine.snapshot(r, NOW)['discord_alarm'] is False
+
+
+def test_nur_verwaltung_und_nur_echte_webhooks(events):
+    r, anna, ben = raum_mit_verwaltung()
+    with pytest.raises(ValueError, match='Raumverwaltung'):
+        act(r, ben, 2, 'settings', kind='discord_alarm', url=HOOK)
+    for bad in ('https://example.com/api/webhooks/1/abc', 'http://discord.com/api/webhooks/123456/x' * 2, 'kein link'):
+        with pytest.raises(ValueError, match='keine Discord-Webhook-Adresse'):
+            act(r, anna, 1, 'settings', kind='discord_alarm', url=bad)
+
+
+def test_einsatz_traegt_raum_webhook_und_testalarm(events):
+    r, anna, ben = raum_mit_verwaltung()
+    with pytest.raises(ValueError, match='Zuerst eine Webhook-Adresse'):
+        act(r, anna, 1, 'settings', kind='discord_test')
+    act(r, anna, 1, 'settings', kind='discord_alarm', url=HOOK)
+    act(r, anna, 1, 'settings', kind='discord_test')
+    assert events[-1][1]['type'] == 'test' and events[-1][1]['webhook'] == HOOK
+    act(r, anna, 1, 'take_ls')
+    act(r, anna, 1, 'incident', title='TH · Ölspur', address='Marktplatz')
+    assert events[-1][1]['type'] == 'incident' and events[-1][1]['webhook'] == HOOK
+
+
+def test_raum_webhook_geht_auch_ohne_server_webhook(monkeypatch):
+    monkeypatch.setattr(discord, '_alarm_queue', discord.deque(maxlen=300))
+    monkeypatch.setattr(discord, '_ensure_alarm_sender', lambda: None)
+    monkeypatch.setattr(discord, 'ALARM_OK', False)
+    monkeypatch.setattr(discord, 'ROOM', 'WESTBUMMELN')
+    discord.post_alarm('K7M2QX', {'type': 'incident', 'webhook': HOOK})
+    assert discord._alarm_queue[0]['webhook'] == HOOK
+    discord.post_alarm('K7M2QX', {'type': 'incident', 'webhook': 'https://evil.example/hook'})
+    assert len(discord._alarm_queue) == 1
+
+
+def test_testalarm_karte():
+    [body] = discord.alarm_payloads([{'type': 'test', 'room': 'K7M2QX', 'incident': 'test', 'creator': 'Anna',
+                                      'webhook': HOOK, 'at': NOW}])
+    [card] = body['embeds']
+    assert card['title'] == '✅ Testalarm' and 'K7M2QX' in card['description']
+    assert card['footer']['text'] == 'Gesendet von Anna'
