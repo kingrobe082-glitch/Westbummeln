@@ -429,7 +429,7 @@ def test_ki_leitstelle_verteilt_einsaetze_auf_freie_spielerfahrzeuge(room, monke
     monkeypatch.setattr(engine, 'AI_INCIDENT_TYPES', [('F1 · Kleinbrand', 1)])
     zwei_gf_ohne_leitstelle(room)
     engine.update(room, NOW)
-    engine.update(room, NOW + 130)
+    engine.update(room, NOW + 250)
     first, second = room['incidents']
     assert {*first['assigned'], *second['assigned']} == {'LZ5-LF20Wald-1', 'GH2-LF10-1'}
 
@@ -678,8 +678,8 @@ def test_ki_alarmiert_erst_jeden_einsatz_dann_nach(monkeypatch):
     first = r['incidents'][0]
     # Nur zwei GF-Löschfahrzeuge da; DLK und RTW fahren im Mehrspielerbetrieb mit KI-Besatzung.
     assert sorted(engine.rolle(r['vehicles'][vid]) for vid in first['assigned']) == ['dlk', 'fw', 'fw', 'rtw']
-    keep_online(r, *r['players'], now=NOW + 100)
-    engine.update(r, NOW + 100)  # weitere Einsätze: kein Löschfahrzeug frei, sie warten
+    keep_online(r, *r['players'], now=NOW + 300)
+    engine.update(r, NOW + 300)  # weitere Einsätze: kein Löschfahrzeug frei, sie warten
     assert len(r['incidents']) >= 2 and all(i['assigned'] == [] for i in r['incidents'][1:])
 
 

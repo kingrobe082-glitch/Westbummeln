@@ -93,8 +93,8 @@ LEGACY_TRAVEL_TIME = 12  # Fahrten aus sehr alten Räumen ohne phase_until
 WORK_FACTOR = {'Sonnig': 1, 'Bewölkt': 1, 'Regen': .85, 'Nebel': .8, 'Windig': .9}
 # KI-Leitstelle (ohne menschliche Leitstelle). Die AI_*-Werte überschreibt westbummeln/settings.py per Env.
 # Abstand zwischen zwei Einsätzen: Zufall zwischen MIN und MAX Sekunden, geteilt durch (1 + freie GF-Fahrzeuge / 2).
-AI_INCIDENT_MIN_GAP = 45
-AI_INCIDENT_MAX_GAP = 120
+AI_INCIDENT_MIN_GAP = 90
+AI_INCIDENT_MAX_GAP = 240
 # Gleichzeitig offene KI-Einsätze: besetzte Fahrzeuge × PER_PLAYER + EXTRA, höchstens AI_MAX_OPEN.
 AI_MAX_OPEN_PER_PLAYER = 1
 AI_MAX_OPEN_EXTRA = 1
