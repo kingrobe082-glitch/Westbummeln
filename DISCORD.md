@@ -8,6 +8,7 @@ Alle Werte trägst du auf dem Server in `/opt/westbummeln/.env` ein, nie in GitH
 | Variable | Wofür |
 |---|---|
 | `DISCORD_WEBHOOK_URL` | Funkprotokoll im Discord-Kanal (Spiel → Discord) |
+| `DISCORD_ALARM_WEBHOOK_URL` | Alarm-Kanal: neue Einsätze und Alarmierungen als Alarmkarte (Spiel → Discord) |
 | `DISCORD_ROOM` | Raumcode, der gespiegelt wird (im Spiel Standard: `WESTBUMMELN`). Ohne Angabe werden alle Räume gespiegelt |
 | `DISCORD_BOT_TOKEN`, `DISCORD_CHANNEL_ID` | Discord-Kanal als Funk ins Spiel (Discord → Spiel), braucht `DISCORD_ROOM` |
 | `DISCORD_CLIENT_ID`, `DISCORD_CLIENT_SECRET` | Anmeldung mit Discord |
@@ -20,6 +21,12 @@ Alle Werte trägst du auf dem Server in `/opt/westbummeln/.env` ein, nie in GitH
 
 Gespiegelt werden Funksprüche, Einsätze, Alarme und Status. Wetter-Meldungen nicht.
 Pings (`@everyone`) und Link-Vorschauen sind abgeschaltet.
+
+## 1b. Alarm-Kanal (zweiter Webhook)
+1. In Discord einen eigenen Kanal anlegen, z. B. `#alarm`, und dort wie oben einen **Webhook** erstellen und die URL kopieren.
+2. In `.env` `DISCORD_ALARM_WEBHOOK_URL` setzen (mit `DISCORD_ROOM` gilt er nur für diesen Raum, sonst für alle Räume mit `[Raumcode]`).
+
+Je neuem Einsatz kommt eine farbige **Alarmkarte**: Stichwort mit Symbol, Adresse, Empfehlung (z. B. „4× Löschfahrzeug + 1× DLK + 1× RTW“), die alarmierten Fahrzeuge und wer den Einsatz angelegt hat. Rot = großer, orange = mittlerer, gelb = kleiner Einsatz. Später nachalarmierte Fahrzeuge kommen als Karte „Nachalarmierung“. Das Funkprotokoll (`DISCORD_WEBHOOK_URL`) läuft unabhängig davon weiter; beide Webhooks können auch einzeln genutzt werden. Pings (`@everyone`) sind abgeschaltet.
 
 ## 2. Discord-Kanal als Funk ins Spiel (Bot)
 1. [discord.com/developers/applications](https://discord.com/developers/applications) → **New Application**.

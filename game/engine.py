@@ -121,6 +121,23 @@ def _radio_noop(room_code, entry):
 radio_hook = _radio_noop
 
 
+def _alarm_noop(room_code, event):
+    pass
+
+
+# Alarm-Kanal: wird beim Start auf integrations.discord.post_alarm gesetzt (siehe game.rooms).
+alarm_hook = _alarm_noop
+
+
+def _announce(r, kind, inc, **extra):
+    """Ereignis für den Discord-Alarmkanal: kind 'incident' (neuer Einsatz) oder 'vehicle' (alarmiert)."""
+    info = einsaetze.info(inc)
+    alarm_hook(r.get('code'), {
+        'type': kind, 'incident': inc['id'], 'title': inc['title'], 'address': inc['address'],
+        'creator': inc.get('creator', ''), 'icon': info['icon'], 'size': info['size'],
+        'recommendation': info['recommendation'], **extra})
+
+
 def _fresh_vehicle(entry):
     return {**entry, 'owner': None, 'status': 2, 'incident': None, 'phase': 'wache', 'phase_at': 0,
             'towing': None, 'towed_by': None, 'tank': float(massnahmen.tank_voll(entry))}
@@ -500,6 +517,7 @@ def alarm(r, inc, v, now, zug=None):
         towed.update(incident=inc['id'], towed_by=zug['id'])
     if rolle(zug) == 'elw':
         _take_command(r, inc, zug)
+    _announce(r, 'vehicle', inc, vehicle=f'{zug["call"]} mit {towed["call"]}' if towed else zug['call'])
     if _manual(zug):
         zug['alarmed_at'] = now
         return
@@ -523,6 +541,7 @@ def _alarm_unterwegs(r, inc, v, now):
         inc['mn']['zeiten'].setdefault('alarm', now)
     if rolle(v) == 'elw':
         _take_command(r, inc, v)
+    _announce(r, 'vehicle', inc, vehicle=alarm_name(v, r=r))
     _depart(r, v, inc, now)
 
 
@@ -875,7 +894,9 @@ def _ai_new_incident(r, now):
     # Ortsbedingung der AAO: VEG nur an Feld/Wald, Schiene nur an einer Bahnstrecke (gibt es nicht).
     types = [t for t in AI_INCIDENT_TYPES if aao.passt_zum_ort(aao.stichwort_aus_titel(t[0]), name)]
     title, _ = rng.choices(types, weights=[t[1] for t in types])[0]
-    r['incidents'].append(new_incident(title, name, [x, y], 'KI-Leitstelle', now, seed=f'{r["ai_seed"]}:{r["ai_seq"]}'))
+    inc = new_incident(title, name, [x, y], 'KI-Leitstelle', now, seed=f'{r["ai_seed"]}:{r["ai_seq"]}')
+    r['incidents'].append(inc)
+    _announce(r, 'incident', inc)
     r['ai_last'] = now
     r['ai_seq'] += 1
     r['ai_gap'] = rng.uniform(AI_INCIDENT_MIN_GAP, AI_INCIDENT_MAX_GAP)
@@ -1585,6 +1606,7 @@ def _incident(r, pid, p, data, now, is_developer):
         raise ValueError('An dieser Stelle liegt eine Feuerwache oder ein Gerätehaus – anderen Einsatzort wählen')
     inc = new_incident(title, address, pos, p['name'], now)
     r['incidents'].append(inc)
+    _announce(r, 'incident', inc)
     emit(r, 'Leitstelle', f'Neuer Einsatz: {inc["title"]} – {address}.')
     _alarm_aao_auswahl(r, inc, data.get('vehicles'), now)
 

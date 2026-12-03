@@ -13,6 +13,9 @@ Drei voneinander unabhängige Funktionen, jede wird über Umgebungsvariablen ein
    DISCORD_WEBHOOK_URL
    optional DISCORD_ROOM (nur dieser Spielraum; ohne Angabe werden alle Räume mit [Raumcode] gespiegelt)
 
+2b. Alarm-Kanal (zweiter Webhook): neue Einsätze und Alarmierungen als Alarmkarte
+   DISCORD_ALARM_WEBHOOK_URL (gilt ebenfalls nur für DISCORD_ROOM, wenn gesetzt)
+
 3. Discord-Kanal als Funk ins Spiel (ein Bot liest den Kanal mit)
    DISCORD_BOT_TOKEN, DISCORD_CHANNEL_ID und DISCORD_ROOM (der Spielraum, in dem die Nachrichten erscheinen)
 
@@ -35,6 +38,7 @@ CLIENT_SECRET = os.environ.get('DISCORD_CLIENT_SECRET', '').strip()
 GUILD_ID = os.environ.get('DISCORD_GUILD_ID', '').strip()
 REDIRECT_URI = os.environ.get('DISCORD_REDIRECT_URI', '').strip()
 WEBHOOK_URL = os.environ.get('DISCORD_WEBHOOK_URL', '').strip()
+ALARM_WEBHOOK_URL = os.environ.get('DISCORD_ALARM_WEBHOOK_URL', '').strip()
 BOT_TOKEN = os.environ.get('DISCORD_BOT_TOKEN', '').strip()
 CHANNEL_ID = os.environ.get('DISCORD_CHANNEL_ID', '').strip()
 ROOM = os.environ.get('DISCORD_ROOM', '').strip().upper()
@@ -49,12 +53,15 @@ _webhook_prefixes = ['https://discord.com/api/webhooks/', 'https://discordapp.co
 if os.environ.get('DISCORD_API'):
     _webhook_prefixes.append(API.rsplit('/', 1)[0] + '/webhooks/')
 WEBHOOK_OK = any(WEBHOOK_URL.startswith(prefix) for prefix in _webhook_prefixes)
+ALARM_OK = any(ALARM_WEBHOOK_URL.startswith(prefix) for prefix in _webhook_prefixes)
 ROOM_OK = bool(re.fullmatch(r'[A-Z0-9-]{2,16}', ROOM))
 BOT_OK = bool(BOT_TOKEN and re.fullmatch(r'\d{5,25}', CHANNEL_ID) and ROOM_OK)
 VOICE_OK = VOICE_URL.startswith(('https://discord.gg/', 'https://discord.com/'))
 
 _queue = deque(maxlen=300)
 _wake = threading.Event()
+_alarm_queue = deque(maxlen=300)
+_alarm_wake = threading.Event()
 _logged = {}
 
 
@@ -177,12 +184,12 @@ def post_radio(room_code, entry):
     _wake.set()
 
 
-def _send(content):
-    body = {'content': content[:1990], 'username': 'Westbummeln Funk',
-            'allowed_mentions': {'parse': []}, 'flags': 4}
+def _send(content, url=None, body=None):
+    body = body or {'content': content[:1990], 'username': 'Westbummeln Funk',
+                    'allowed_mentions': {'parse': []}, 'flags': 4}
     for _ in range(4):
         try:
-            status, data = _http('POST', WEBHOOK_URL, body=body)
+            status, data = _http('POST', url or WEBHOOK_URL, body=body)
         except OSError as error:
             _log_once('webhook-net', f'Webhook nicht erreichbar: {error}')
             time.sleep(5)
@@ -279,6 +286,77 @@ def _poll_problem(status, data):
     return 15
 
 
+# -------------------------------------------------- Alarm-Kanal (Webhook)
+
+# Farbe der Alarmkarte nach Einsatzgröße (game/einsaetze.py)
+ALARM_COLORS = {'gross': 0xD42A22, 'mittel': 0xE07A12, 'klein': 0xE8C400}
+
+
+def post_alarm(room_code, event):
+    """Wird vom Spiel bei neuem Einsatz und bei jeder Alarmierung aufgerufen. Nur Warteschlange, blockiert nie."""
+    if not ALARM_OK or not room_code or (ROOM and room_code != ROOM):
+        return
+    _alarm_queue.append({**event, 'room': room_code, 'at': time.time()})
+    _alarm_wake.set()
+
+
+def alarm_payloads(events):
+    """Discord-Nachrichten (Webhook-Body) aus gesammelten Ereignissen: je Einsatz eine Karte.
+
+    Ein neuer Einsatz bekommt die Alarmkarte mit Stichwort, Adresse, Empfehlung und den im selben Zeitfenster
+    alarmierten Fahrzeugen. Fahrzeuge zu einem schon gemeldeten Einsatz ergeben eine Karte „Nachalarmierung“.
+    Höchstens 10 Karten je Nachricht (Grenze von Discord)."""
+    order, cards = [], {}
+    for event in events:
+        key = (event.get('room'), event.get('incident'))
+        if key not in cards:
+            order.append(key)
+            cards[key] = {'new': False, 'event': event, 'vehicles': []}
+        card = cards[key]
+        if event.get('type') == 'incident':
+            card['new'], card['event'] = True, event
+        elif event.get('vehicle') and event['vehicle'] not in card['vehicles']:
+            card['vehicles'].append(event['vehicle'])
+    embeds = []
+    for key in order:
+        card = cards[key]
+        event = card['event']
+        if not card['new'] and not card['vehicles']:
+            continue
+        prefix = '' if ROOM else f'[{event.get("room")}] '
+        heading = '' if card['new'] else 'Nachalarmierung · '
+        fields = []
+        if card['new'] and event.get('recommendation'):
+            fields.append({'name': 'Empfehlung', 'value': _clean(event['recommendation'])[:1024], 'inline': False})
+        if card['vehicles']:
+            fields.append({'name': 'Alarmiert', 'inline': False,
+                           'value': '\n'.join('🚒 ' + _clean(v) for v in card['vehicles'])[:1024]})
+        embed = {
+            'title': f'{event.get("icon", "")} {heading}{event.get("title", "")}'.strip()[:256],
+            'description': f'📍 **{_clean(event.get("address", ""))}**'[:4096],
+            'color': ALARM_COLORS.get(event.get('size'), 0xD42A22),
+            'fields': fields,
+            'footer': {'text': f'{prefix}Angelegt von {event.get("creator") or "Leitstelle"}'[:2048]},
+            'timestamp': time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime(event.get('at', time.time()))),
+        }
+        embeds.append(embed)
+    return [{'username': 'Westbummeln Alarm', 'content': '🚨 **Alarm**', 'embeds': embeds[i:i + 10],
+             'allowed_mentions': {'parse': []}} for i in range(0, len(embeds), 10)]
+
+
+def _alarm_sender():
+    while True:
+        _alarm_wake.wait()
+        time.sleep(BATCH_SECONDS)       # Einsatz und seine ersten Alarmierungen in eine Karte
+        _alarm_wake.clear()
+        events = []
+        while _alarm_queue:
+            events.append(_alarm_queue.popleft())
+        for body in alarm_payloads(events):
+            _send('', url=ALARM_WEBHOOK_URL, body=body)
+            time.sleep(0.5)
+
+
 # ----------------------------------------------------------------- Start
 
 def start(on_message):
@@ -290,6 +368,12 @@ def start(on_message):
     if WEBHOOK_OK:
         print('Discord: Funkprotokoll wird gespiegelt' + (f' (Raum {ROOM}).' if ROOM else ' (alle Räume).'), flush=True)
         threading.Thread(target=_sender, daemon=True).start()
+    if ALARM_WEBHOOK_URL and not ALARM_OK:
+        print('Discord: DISCORD_ALARM_WEBHOOK_URL sieht falsch aus '
+              '(muss mit https://discord.com/api/webhooks/ beginnen).', flush=True)
+    if ALARM_OK:
+        print('Discord: Alarm-Kanal aktiv' + (f' (Raum {ROOM}).' if ROOM else ' (alle Räume).'), flush=True)
+        threading.Thread(target=_alarm_sender, daemon=True).start()
     if BOT_TOKEN and not BOT_OK:
         print('Discord: Bot nicht gestartet. DISCORD_CHANNEL_ID (Zahl) und DISCORD_ROOM (Raumcode) '
               'werden gebraucht.', flush=True)
