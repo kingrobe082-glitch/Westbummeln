@@ -32,6 +32,11 @@ access_log_format = '%(h)s %(t)s "%(m)s %(U)s %(H)s" %(s)s %(b)s %(L)s'
 errorlog = '-'
 loglevel = os.environ.get('GUNICORN_LOGLEVEL', 'info')
 
+# Steuer-Socket (gunicornc, ab gunicorn 25.1) aus: Er läge in $HOME/.gunicorn = /app/.gunicorn, das
+# der Benutzer app nicht beschreiben darf ("Control server error: Permission denied"). Wir brauchen
+# ihn nicht, Neustarts laufen über docker compose.
+control_socket_disable = True
+
 
 class QuietHealthcheckLogger(Logger):
     """Lässt erfolgreiche /healthz-Abfragen (Docker-Healthcheck) im Zugriffs-Log weg."""
