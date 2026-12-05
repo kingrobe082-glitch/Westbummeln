@@ -115,6 +115,7 @@ def export_data(request):
             'letzte_anmeldung': _time(user.last_login),
             'aktiv': user.is_active,
             'rolle': ROLES[role_of(user)],
+            'raumeinstellungen': user.raum_einstellungen,
         },
         'sperren': [
             {'grund': ban.reason, 'beginn': _time(ban.starts_at), 'ende': _time(ban.ends_at),

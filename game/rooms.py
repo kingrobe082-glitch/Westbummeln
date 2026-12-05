@@ -14,7 +14,7 @@ import time
 
 from django.conf import settings
 
-from game import engine
+from game import engine, raumvorlage
 from integrations import discord
 
 lock = threading.RLock()
@@ -89,8 +89,10 @@ def owned_rooms(account_id):
     return sum(1 for r in rooms.values() if r['owner_account'] == account_id)
 
 
-def create_room(account_id, name, is_developer, now):
-    """Neuen Raum mit Servercode anlegen und den Ersteller als Besitzer beitreten lassen."""
+def create_room(account_id, name, is_developer, now, vorlage=None):
+    """Neuen Raum mit Servercode anlegen und den Ersteller als Besitzer beitreten lassen.
+
+    vorlage: gespeicherte Raumeinstellungen des Kontos (game/raumvorlage.py)."""
     limit = settings.ROOM_MAX_PER_ACCOUNT
     if owned_rooms(account_id) >= limit:
         raise ValueError(f'Du verwaltest bereits {limit} Räume. Ein Raum wird 30 Minuten, '
@@ -98,6 +100,8 @@ def create_room(account_id, name, is_developer, now):
     if len(rooms) >= settings.ROOM_MAX_TOTAL:
         raise ValueError('Zurzeit sind alle Räume belegt. Bitte versuche es später erneut.')
     r = _add_room(new_code(), account_id, name, now)
+    if raumvorlage.anwenden(r, vorlage):
+        engine.emit(r, 'System', 'Deine gespeicherten Raumeinstellungen wurden übernommen.')
     result = join(r, account_id, name, is_developer, now)
     result['room'] = r['code']
     result['state'].update(room_info(r, account_id))

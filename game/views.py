@@ -6,7 +6,7 @@ from django.shortcuts import render
 from django.views.decorators.cache import never_cache
 from django.views.decorators.csrf import ensure_csrf_cookie
 
-from game import aao, engine, flotte, rooms
+from game import aao, engine, flotte, raumvorlage, rooms
 from moderation import roles
 from westbummeln.security import ip_limit
 from westbummeln.views import BAD_REQUEST, account_id, json_reply, not_found, read_json
@@ -49,17 +49,26 @@ def api(request):
         # Admins (Superuser oder Gruppe „Admin“) verwalten den öffentlichen Raum; geprüft nur beim Beitreten.
         site_admin = action == 'join' and roles.role_of(user) == roles.ADMIN
         now = time.time()
+        # Gespeicherte Raumeinstellungen nur beim Erstellen lesen (Datenbank außerhalb der Raum-Sperre).
+        vorlage = user.raum_einstellungen if action == 'create_room' else None
+        merken = None
         with rooms.lock:
             rooms.sweep(now)
             if action == 'create_room':
-                result = rooms.create_room(user.pk, user.username, can_take_over, now)
+                result = rooms.create_room(user.pk, user.username, can_take_over, now, vorlage)
             else:
                 r = rooms.get_room(code)
                 engine.clean_offline(r, now)
                 engine.update(r, now)
                 result = rooms.handle(r, data, user.pk, user.username, can_take_over, now, site_admin)
+                if action == 'settings' and r['owner_account'] == user.pk:
+                    merken = raumvorlage.exportieren(r)
             # Antwort noch unter der Sperre serialisieren, damit kein anderer Thread dazwischenfunkt.
-            return json_reply(result)
+            response = json_reply(result)
+        if merken is not None and merken != user.raum_einstellungen:
+            user.raum_einstellungen = merken
+            user.save(update_fields=['raum_einstellungen'])
+        return response
     except rooms.KickedError as error:
         return json_reply({'error': str(error), 'kicked': True}, 403)
     except ValueError as error:
