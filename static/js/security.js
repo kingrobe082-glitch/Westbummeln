@@ -43,3 +43,40 @@ $('logoutAll').onclick = async () => {
     setNotice(error instanceof TypeError ? 'Keine Verbindung zum Server. Bitte versuche es noch einmal.' : error.message, 'error');
   }
 };
+
+// E-Mail-Adresse für „Passwort vergessen“ hinterlegen (Bestätigungslink) oder entfernen.
+let emailNeedsPassword = false;
+function updateEmailForm({ name, hasPassword, email }) {
+  $('emailForm').classList.toggle('hidden', !name || (!mailEnabled && !email));
+  emailNeedsPassword = Boolean(hasPassword);
+  $('emailPasswordField').classList.toggle('hidden', !hasPassword);
+  $('emailState').textContent = email ? 'Hinterlegt: ' + email : 'Noch keine E-Mail-Adresse hinterlegt – ohne sie geht „Passwort vergessen“ nicht.';
+  $('emailRemove').classList.toggle('hidden', !email);
+  $('emailInput').closest('label').classList.toggle('hidden', !mailEnabled);
+  $('emailSubmit').classList.toggle('hidden', !mailEnabled);
+}
+
+async function emailAction(email) {
+  const password = $('emailPassword').value;
+  if (emailNeedsPassword && !password) return setNotice('Bitte gib zur Bestätigung dein Passwort ein.', 'error');
+  $('emailSubmit').disabled = true;
+  try {
+    const data = await securityAction('email_set', { email, password });
+    $('emailPassword').value = '';
+    $('emailInput').value = '';
+    setNotice(data.email === 'removed' ? 'E-Mail-Adresse entfernt.' : 'Bestätigungslink verschickt. Öffne ihn, dann gilt die neue Adresse.', 'ok');
+    await loadAccount();
+  } catch (error) {
+    setNotice(error instanceof TypeError ? 'Keine Verbindung zum Server. Bitte versuche es noch einmal.' : error.message, 'error');
+  } finally {
+    $('emailSubmit').disabled = false;
+  }
+}
+
+$('emailForm').addEventListener('submit', event => {
+  event.preventDefault();
+  const email = $('emailInput').value.trim();
+  if (!/^[^@\s]+@[^@\s]+\.[^@\s]{2,}$/.test(email)) return setNotice('Bitte gib eine gültige E-Mail-Adresse ein.', 'error');
+  emailAction(email);
+});
+$('emailRemove').onclick = () => { if (confirm('E-Mail-Adresse entfernen? Dann geht „Passwort vergessen“ nicht mehr.')) emailAction(''); };

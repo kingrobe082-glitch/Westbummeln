@@ -10,7 +10,7 @@ from django.http import HttpResponseRedirect
 from django.views.decorators.cache import never_cache
 from django.views.decorators.csrf import ensure_csrf_cookie
 
-from accounts import services
+from accounts import email_reset, services
 from accounts.lockout import LoginLockedError
 from datenschutz import services as datenschutz
 from integrations import discord
@@ -23,12 +23,14 @@ from westbummeln.views import BAD_REQUEST, account_id, json_reply, not_found, re
 logger = logging.getLogger(__name__)
 
 GOOGLE_NONCE_COOKIE = 'wb_google_nonce'
-ACTIONS = ('register', 'login', 'google', 'logout', 'change_password', 'logout_all', 'delete_account')
+ACTIONS = ('register', 'login', 'google', 'logout', 'change_password', 'logout_all', 'delete_account',
+           'password_reset', 'password_reset_confirm', 'email_set', 'email_confirm')
 # Welches IP-Limit aus settings.RATE_LIMITS für welche Kontoaktion gilt.
 ACTION_LIMITS = {'login': 'login', 'google': 'login', 'change_password': 'login', 'register': 'register',
-                 'delete_account': 'login'}
+                 'delete_account': 'login', 'password_reset': 'mail', 'password_reset_confirm': 'login',
+                 'email_set': 'mail', 'email_confirm': 'login'}
 # Kontoaktionen, die eine Anmeldung voraussetzen.
-SIGNED_IN_ACTIONS = ('change_password', 'logout_all', 'delete_account')
+SIGNED_IN_ACTIONS = ('change_password', 'logout_all', 'delete_account', 'email_set')
 
 # Höchstens 4 gleichzeitige Passwortprüfungen: scrypt braucht viel Speicher.
 auth_slots = threading.BoundedSemaphore(4)
@@ -103,6 +105,8 @@ def account_status(request):
         'role': role_of(user),
         'staff': bool(user and user.is_staff),
         'hasPassword': bool(user and user.has_usable_password()),
+        'email': user.email if user else None,
+        'mailEnabled': settings.MAIL_ENABLED,
         **discord.public_config(bool(name)),
     }
     if not name and 'login_notice' in request.session:
@@ -130,6 +134,13 @@ def account_action(request, data, action):
     if not auth_slots.acquire(blocking=False):
         return json_reply({'error': 'Bitte versuche es gleich erneut.'}, 429)
     try:
+        if action == 'password_reset':
+            email_reset.request_password_reset(request, data)
+            return json_reply({'sent': True})
+        if action == 'email_set':
+            return json_reply({'email': email_reset.request_email_change(request, data)})
+        if action == 'email_confirm':
+            return json_reply({'confirmed': email_reset.confirm_email(data)})
         if action == 'change_password':
             user = services.change_password(request, data)
             return json_reply({'name': user.username})
@@ -141,6 +152,8 @@ def account_action(request, data, action):
             user = services.login_with_google(data, request.COOKIES.get(GOOGLE_NONCE_COOKIE, ''))
         elif action == 'register':
             user = services.register(data)
+        elif action == 'password_reset_confirm':
+            user = email_reset.confirm_password_reset(data)
         else:
             user = services.login_with_password(request, data)
     finally:

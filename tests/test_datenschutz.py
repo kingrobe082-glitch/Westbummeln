@@ -309,9 +309,12 @@ def test_register_without_email(game_client, django_user_model):
     assert game_client().account('register', name='OhneMail2', password=PASSWORD).status_code == 200
 
 
-def test_register_form_asks_no_email(client):
+def test_register_form_asks_no_email(db, client):
     html = client.get('/').content.decode()
-    assert 'accountEmail' not in html and 'autocomplete="email"' not in html
+    form = html[html.index('<form id="accountForm"'):html.index('</form>', html.index('<form id="accountForm"'))]
+    assert 'accountEmail' not in html and 'autocomplete="email"' not in form
+    # Eine E-Mail-Adresse gibt es nur freiwillig unter „Kontosicherheit“ (für „Passwort vergessen“).
+    assert html.count('autocomplete="email"') == 1 and 'id="emailForm"' in html
 
 
 def test_start_page_asks_for_age_first(client):

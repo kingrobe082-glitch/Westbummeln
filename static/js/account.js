@@ -1,7 +1,9 @@
 let accountBusy = false;
 let developerAccount = false;
 let publicRoomCode = '';
-function showAccount({ name, developer, staff, hasPassword }) {
+let mailEnabled = false;
+let resetCode = '';  // aus dem Link in der E-Mail (?reset=…)
+function showAccount({ name, developer, staff, hasPassword, email }) {
   developerAccount = Boolean(developer);
   $('moderationLink').classList.toggle('hidden', !staff);
   $('passwordForm').classList.toggle('hidden', !hasPassword);
@@ -25,6 +27,7 @@ function showAccount({ name, developer, staff, hasPassword }) {
     $('developerStatus').textContent = '';
   }
   if (typeof updatePrivacyPanel === 'function') updatePrivacyPanel({ name, hasPassword });
+  if (typeof updateEmailForm === 'function') updateEmailForm({ name, hasPassword, email });
 }
 
 let authMode = 'login';
@@ -37,10 +40,16 @@ function setAuthMode(mode) {
   authMode = mode;
   $('tabLogin').classList.toggle('active', mode === 'login');
   $('tabRegister').classList.toggle('active', mode === 'register');
+  $('tabReset').classList.toggle('active', mode === 'reset');
   $('registerHint').classList.toggle('hidden', mode !== 'register');
+  $('resetHint').classList.toggle('hidden', mode !== 'reset');
+  // reset: Link anfordern (nur Name/E-Mail) · newpw: neues Passwort aus dem Link setzen (nur Passwort)
+  $('accountName').closest('label').classList.toggle('hidden', mode === 'newpw');
+  $('passwordField').classList.toggle('hidden', mode === 'reset');
+  $('passwordLabel').textContent = mode === 'newpw' ? 'Neues Passwort (mindestens 8 Zeichen)' : 'Passwort';
   $('nameLabel').textContent = mode === 'register' ? 'Benutzername (3–24 Zeichen)' : 'Benutzername oder E-Mail';
-  $('accountPassword').autocomplete = mode === 'register' ? 'new-password' : 'current-password';
-  $('accountSubmit').textContent = mode === 'register' ? 'Konto erstellen' : 'Anmelden';
+  $('accountPassword').autocomplete = mode === 'register' || mode === 'newpw' ? 'new-password' : 'current-password';
+  $('accountSubmit').textContent = {register: 'Konto erstellen', reset: 'Link schicken', newpw: 'Passwort speichern'}[mode] || 'Anmelden';
   setNotice('');
 }
 
@@ -68,8 +77,14 @@ async function accountAction(action, fields = {}) {
     if (!response.ok) throw new Error(account.error || 'Serverfehler (' + response.status + '). Bitte versuche es gleich noch einmal.');
     $('accountPassword').value = '';
     if (action === 'logout') showAccount({});
+    if (action === 'password_reset') {
+      setNotice('Wenn zu diesem Konto eine E-Mail-Adresse hinterlegt ist, ist der Link unterwegs. Schau auch im Spam-Ordner nach.', 'ok');
+      return;
+    }
+    if (action === 'password_reset_confirm') { resetCode = ''; setAuthMode('login'); }
     await loadAccount();
-    setNotice(action === 'register' ? 'Konto erstellt. Du bist angemeldet.' : '', action === 'register' ? 'ok' : '');
+    const done = {register: 'Konto erstellt. Du bist angemeldet.', password_reset_confirm: 'Neues Passwort gespeichert. Du bist angemeldet, alle anderen Geräte sind abgemeldet.'}[action];
+    setNotice(done || '', done ? 'ok' : '');
   } catch (error) {
     const message = error.name === 'AbortError'
       ? 'Der Server antwortet nicht. Er wacht vielleicht gerade auf. Versuche es in einer Minute noch einmal.'
@@ -79,7 +94,7 @@ async function accountAction(action, fields = {}) {
     clearTimeout(timer);
     accountBusy = false;
     submit.disabled = false;
-    submit.textContent = label;
+    submit.textContent = authMode === 'login' && label === 'Passwort speichern' ? 'Anmelden' : label;
   }
 }
 
@@ -88,6 +103,8 @@ async function loadAccount() {
   if (!response.ok) throw new Error('Kontodienst gerade nicht erreichbar.');
   const account = await response.json();
   publicRoomCode = account.publicRoom || '';
+  mailEnabled = Boolean(account.mailEnabled);
+  $('tabReset').classList.toggle('hidden', !mailEnabled && authMode !== 'newpw');
   $('publicRoomCode').textContent = publicRoomCode;
   showAccount(account);
   if (account.loginNotice) setNotice(account.loginNotice, 'error');
@@ -121,10 +138,19 @@ async function loadAccount() {
 
 $('tabLogin').onclick = () => setAuthMode('login');
 $('tabRegister').onclick = () => setAuthMode('register');
+$('tabReset').onclick = () => setAuthMode('reset');
 $('accountForm').addEventListener('submit', event => {
   event.preventDefault();
   const name = $('accountName').value.trim();
   const password = $('accountPassword').value;
+  if (authMode === 'reset') {
+    if (!name) return setNotice('Bitte gib deinen Benutzernamen oder deine E-Mail-Adresse ein.', 'error');
+    return accountAction('password_reset', { name });
+  }
+  if (authMode === 'newpw') {
+    if (password.length < 8) return setNotice('Das neue Passwort braucht mindestens 8 Zeichen.', 'error');
+    return accountAction('password_reset_confirm', { code: resetCode, password });
+  }
   if (!name) return setNotice(authMode === 'register' ? 'Bitte gib einen Benutzernamen ein.' : 'Bitte gib Benutzername oder E-Mail ein.', 'error');
   if (authMode === 'register') {
     if (!/^[\p{L}\p{N}_-]{3,24}$/u.test(name)) return setNotice('Benutzername: 3–24 Buchstaben, Zahlen, Unterstriche oder Bindestriche, ohne Leerzeichen.', 'error');
@@ -160,6 +186,27 @@ const loginError = new URLSearchParams(location.search).get('login_error');
 if (loginError) {
   history.replaceState(null, '', '/');
   setNotice(loginErrors[loginError] || loginErrors.failed, 'error');
+}
+// Links aus E-Mails: Code sofort aus der Adresszeile nehmen (nicht im Verlauf, nicht im Referer).
+const mailParams = new URLSearchParams(location.search);
+if (mailParams.get('reset')) {
+  resetCode = mailParams.get('reset');
+  history.replaceState(null, '', '/');
+  setAuthMode('newpw');
+  setNotice('Lege jetzt dein neues Passwort fest.', 'info');
+} else if (mailParams.get('email')) {
+  const code = mailParams.get('email');
+  history.replaceState(null, '', '/');
+  fetch('/account', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'X-CSRFToken': csrfToken() },
+    body: JSON.stringify({ action: 'email_confirm', code })
+  }).then(async response => {
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(data.error || 'Bestätigung fehlgeschlagen.');
+    setNotice('E-Mail-Adresse bestätigt. Sie gilt jetzt für „Passwort vergessen“.', 'ok');
+    loadAccount().catch(() => {});
+  }).catch(error => setNotice(error.message, 'error'));
 }
 loadAccount().catch(error => setNotice(error.message, 'error'));
 
