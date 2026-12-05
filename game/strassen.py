@@ -142,7 +142,7 @@ STREETS = [
     ('Uferstraße', ['ufer_muehle', (.375, .796), (.408, .801), (.440, .806), 'ufer_dorf']),
     ('Dorfstraße', ['ufer_dorf', (.548, .818), 'buerger_dorf']),
     # Der Bummelbachweg beginnt am Ende von Garten- und Wiesenstraße; über ihn und die Brücke der
-    # Bürgerstraße ist der Südwesten (Mühlenweg, GH4) angebunden.
+    # Bürgerstraße ist der Südwesten (Mühlenweg) angebunden.
     ('Bummelbachweg', ['garten_wiese', (.386, .960), (.405, .957), (.414, .933), (.427, .913), (.460, .903),
                        (.538, .884), (.586, .882), 'buerger_bach']),
     # Der Mühlenweg endet am Ufer: Zwischen Bachstraße und Mühlenweg gibt es keine Brücke.

@@ -91,10 +91,10 @@ def test_spielerfahrzeug_frei_an_der_einsatzstelle(room):
     """GF-Knöpfe: Nach Einsatzende steht das Spielerfahrzeug frei vor Ort und ist alarmierbar.
     Es rückt sofort ab der Einsatzstelle aus – die Besatzung sitzt schon, kein Warten auf Status 3."""
     ls, gf = leitstelle(room), join(room, 2, 'Ben')
-    act(room, gf, 2, 'claim', vehicle='LZ2-MLF-2')
+    act(room, gf, 2, 'claim', vehicle='LZ2-LF20-1')
     old = incident(room, ls, 'Hauptstraße 5')
-    dispatch(room, ls, old, 'LZ2-MLF-2', NOW)
-    v = room['vehicles']['LZ2-MLF-2']
+    dispatch(room, ls, old, 'LZ2-LF20-1', NOW)
+    v = room['vehicles']['LZ2-LF20-1']
     act(room, gf, 2, 'status', status=3)
     now = v['phase_until']
     keep_online(room, now)
@@ -113,10 +113,10 @@ def test_spielerfahrzeug_frei_an_der_einsatzstelle(room):
 
 def test_spielerfahrzeug_auf_rueckfahrt_in_status_1(room):
     ls, gf = leitstelle(room), join(room, 2, 'Ben')
-    act(room, gf, 2, 'claim', vehicle='LZ2-MLF-2')
+    act(room, gf, 2, 'claim', vehicle='LZ2-LF20-1')
     old = incident(room, ls, 'Hauptstraße 5')
-    dispatch(room, ls, old, 'LZ2-MLF-2', NOW)
-    v = room['vehicles']['LZ2-MLF-2']
+    dispatch(room, ls, old, 'LZ2-LF20-1', NOW)
+    v = room['vehicles']['LZ2-LF20-1']
     act(room, gf, 2, 'status', status=3)
     now = v['phase_until']
     keep_online(room, now)
@@ -151,9 +151,9 @@ def test_alarm_in_status_3_4_6_verboten(room):
     other = incident(room, ls, 'Werkstraße 3', now=now)
     with pytest.raises(ValueError, match='nicht frei'):  # Status 4, arbeitet
         dispatch(room, ls, other, v['id'], now)
-    dispatch(room, ls, other, 'LZ6-HLF20-1', now)
+    dispatch(room, ls, other, 'LZ6-TLF1625-1', now)
     with pytest.raises(ValueError, match='nicht frei'):  # Status 3, Anfahrt
-        dispatch(room, ls, inc, 'LZ6-HLF20-1', now)
+        dispatch(room, ls, inc, 'LZ6-TLF1625-1', now)
     room['vehicles']['LZ3-HLF20-1']['status'] = 6
     with pytest.raises(ValueError, match='nicht frei'):  # Status 6 auf der Wache
         dispatch(room, ls, inc, 'LZ3-HLF20-1', now)
@@ -193,8 +193,8 @@ def test_alarm_von_der_wache_ist_nicht_vorbelastet(room):
 def test_gespann_auf_rueckfahrt_bleibt_gespann(room):
     ls = leitstelle(room)
     old = incident(room, ls, 'Hauptstraße 5')
-    act(room, ls, 1, 'dispatch', incident=old['id'], vehicle='LZ2-AB-Wasser-1')
-    ab = room['vehicles']['LZ2-AB-Wasser-1']
+    act(room, ls, 1, 'dispatch', incident=old['id'], vehicle='LZ6-AB-Wasser-1')
+    ab = room['vehicles']['LZ6-AB-Wasser-1']
     wlf = room['vehicles'][ab['towed_by']]
     now = wlf['phase_until']
     keep_online(room, now)
@@ -222,11 +222,11 @@ def test_snapshot_liefert_fahrzeit_fuer_alarmierbare(room):
     new = incident(room, ls, 'Werkstraße 3', now=now)
     eta = next(i for i in engine.snapshot(room, now)['incidents'] if i['id'] == new['id'])['eta']
     assert eta[v['id']] == round(engine.alarm_eta(room, v, new['pos'], now))
-    assert 'LZ6-HLF20-1' in eta
-    room['vehicles']['LZ6-HLF20-1']['status'] = 6
+    assert 'LZ6-TLF1625-1' in eta
+    room['vehicles']['LZ6-TLF1625-1']['status'] = 6
     v['status'] = 4
     eta = next(i for i in engine.snapshot(room, now)['incidents'] if i['id'] == new['id'])['eta']
-    assert 'LZ6-HLF20-1' not in eta and v['id'] not in eta
+    assert 'LZ6-TLF1625-1' not in eta and v['id'] not in eta
 
 
 # ------------------------------------------------------------------ KI-Leitstelle
@@ -235,9 +235,9 @@ def ki_mit_zwei_gf(r):
     """Zwei GF ohne Leitstelle auf den beiden HLF des LZ 1; die KI legt selbst keine Einsätze an."""
     anna, ben = join(r, 1, 'Anna'), join(r, 2, 'Ben')
     act(r, anna, 1, 'claim', vehicle='LZ1-HLF20-1')
-    act(r, ben, 2, 'claim', vehicle='LZ1-HLF20-2')
+    act(r, ben, 2, 'claim', vehicle='LZ1-LF20-1')
     r['ai_last'] = NOW + 10_000
-    return r['vehicles']['LZ1-HLF20-1'], r['vehicles']['LZ1-HLF20-2']
+    return r['vehicles']['LZ1-HLF20-1'], r['vehicles']['LZ1-LF20-1']
 
 
 def ki_einsatz(r):

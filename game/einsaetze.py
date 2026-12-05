@@ -66,8 +66,8 @@ AAO_ART = {
     'B 1': 'klein', 'B 2': 'gebaeude', 'B 2 Y': 'gebaeude_mig', 'B 3': 'gewerbe', 'B 4': 'gewerbe', 'BMA': 'bma',
     'B Container': 'fahrzeugbrand', 'B Schiene': 'fahrzeugbrand', 'VEG 1': 'veg', 'VEG 2': 'wald', 'VEG 3': 'wald',
     'TH 1': 'sonstig', 'TH 2': 'vu_p', 'TH Y': 'vu_p', 'TH 3': 'vu_p', 'TH Öl': 'oel', 'TH Wasser': 'wasser',
-    'TH Sturm': 'baum', 'TH Tier': 'tier', 'TH Bahn': 'vu_p', 'TH Drohne': 'sonstig', 'ABC 1': 'gas',
-    'ABC 2': 'abc', 'ABC 3': 'abc', 'MANV 1': 'manv', 'MANV 2': 'manv', 'Verpflegung': 'sonstig',
+    'TH Sturm': 'baum', 'TH Tier': 'tier', 'TH Bahn': 'vu_p', 'TH Drohne': 'sonstig', 'TH Strom': 'sonstig',
+    'ABC 1': 'gas', 'ABC 2': 'abc', 'ABC 3': 'abc', 'MANV 1': 'manv', 'MANV 2': 'manv', 'Verpflegung': 'sonstig',
     'Nachschub': 'sonstig', 'Führung': 'sonstig',
 }
 # Bei diesen Stichwörtern gilt immer AAO_ART (Menschenleben, viele Verletzte, Gefahrgut): Das Meldebild

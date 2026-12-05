@@ -38,19 +38,27 @@ def _fleet_entry(f):
 FLEET = [_fleet_entry(f) for f in flotte.FAHRZEUGE + flotte.RD_FAHRZEUGE]
 # Rolle für Fahrzeuge ohne Eintrag in flotte.TYPEN (ältere Räume): erstes Wort des Typs.
 ROLLE = {'HLF': 'fw', 'LF': 'fw', 'DLK': 'dlk', 'RTW': 'rtw', 'NEF': 'nef', 'ELW': 'elw'}
-# Fahrzeug-IDs vor der echten Flotte („WB-1-HLF20“ …) → neue IDs, möglichst an derselben Wachposition und
-# mit derselben Rolle. Die alten Wachen 1–5 lagen dort, wo heute LZ 5, LZ 2, LZ 4, LZ 6 und LZ 3 stehen;
-# die alte Wache 6 (Nordwest) hat keine Einheit mehr, ihre Fahrzeuge gehen an LZ 1 Mitte.
+# Fahrzeug-IDs älterer Flotten → neue IDs, möglichst an derselben Wache und mit derselben Rolle (umbenannte
+# Fahrzeuge behalten Besatzung und Status). Die alten Wachen 1–5 („WB-1-HLF20“ …) lagen dort, wo heute LZ 5, LZ 2,
+# LZ 4, LZ 6 und LZ 3 stehen; die alte Wache 6 (Nordwest) geht an LZ 1. Danach die Flotte bis 12/2026 (mit FTZ und
+# Gerätehäusern): nur Fahrzeuge, die in derselben Einheit einen Nachfolger haben; der Rest fällt weg.
 ALT_IDS = {
-    'WB-1-HLF20': 'LZ5-LF20Wald-1', 'WB-1-LF20': 'LZ1-HLF20-2', 'WB-1-KdoW': 'LZ5-KdoWWald-1',
-    'WB-2-HLF20': 'LZ2-MLF-1', 'WB-2-LF20': 'LZ2-MLF-2', 'WB-2-KdoW': 'LZ2-MTW-1',
-    'WB-3-HLF20': 'LZ4-HLF10-1', 'WB-3-LF20': 'LZ4-HLF10-2', 'WB-3-KdoW': 'LZ4-RW-1',
-    'WB-4-HLF20': 'LZ6-HLF20-1', 'WB-4-LF20': 'GH2-LF10-1', 'WB-4-KdoW': 'LZ6-KdoWLage-1',
-    'WB-5-HLF20': 'LZ3-HLF20-1', 'WB-5-LF20': 'GH4-LF10-1', 'WB-5-KdoW': 'LZ3-MZF-1',
-    'WB-6-HLF20': 'LZ1-HLF20-1', 'WB-6-LF20': 'LZ1-LF20-1', 'WB-6-KdoW': 'LZ1-MTW-1',
+    'WB-1-HLF20': 'LZ5-HLF20-1', 'WB-1-LF20': 'LZ5-LF20-1', 'WB-1-KdoW': 'LZ5-KdoW-1',
+    'WB-2-HLF20': 'LZ2-HLF20-1', 'WB-2-LF20': 'LZ2-LF20-1', 'WB-2-KdoW': 'LZ2-KdoW-1',
+    'WB-3-HLF20': 'LZ4-HLF20-1', 'WB-3-LF20': 'LZ4-LF20-1', 'WB-3-KdoW': 'LZ4-KdoW-1',
+    'WB-4-HLF20': 'LZ6-TLF1625-1', 'WB-4-LF20': 'LZ6-TSF-1', 'WB-4-KdoW': 'LZ6-KdoWDrohne-1',
+    'WB-5-HLF20': 'LZ3-HLF20-1', 'WB-5-LF20': 'LZ3-LF20-1', 'WB-5-KdoW': 'LZ3-KdoW-1',
+    'WB-6-HLF20': 'LZ1-HLF20-1', 'WB-6-LF20': 'LZ1-LF20-1', 'WB-6-KdoW': 'LZ1-KdoW-1',
     # Erweiterungen aus #53/#54 (Drehleiter, Rettungsdienst, Einsatzleitwagen)
-    'WB-2-DLK23': 'LZ1-DLK2312-1', 'WB-2-ELW1': 'FTZ-ELW1-1', 'WB-4-ELW2': 'FTZ-ELW2-1',
+    'WB-2-DLK23': 'LZ1-DLK2312-1', 'WB-2-ELW1': 'LZ1-ELW1-1', 'WB-4-ELW2': 'LZ3-ELW2-1',
     'WB-1-RTW': 'RD-RTW-1', 'WB-4-RTW': 'RD-RTW-2', 'WB-5-RTW': 'RD-RTW-3', 'WB-2-NEF': 'RD-NEF-1',
+    # Flotte mit FTZ und Gerätehäusern (bis 12/2026)
+    'LZ1-MTW-1': 'LZ1-MTF-1',
+    'LZ2-MLF-1': 'LZ2-HLF20-1', 'LZ2-MLF-2': 'LZ2-LF20-1', 'LZ2-MTW-1': 'LZ2-MTF-1',
+    'LZ3-MZF-1': 'LZ3-MTF-1',
+    'LZ4-HLF10-1': 'LZ4-HLF20-1', 'LZ4-HLF10-2': 'LZ4-LF20-1',
+    'LZ5-TLF3000-1': 'LZ5-HLF20-1', 'LZ5-LF20Wald-1': 'LZ5-LF20-1', 'LZ5-KdoWWald-1': 'LZ5-KdoW-1',
+    'LZ6-HLF20-1': 'LZ6-TLF1625-1', 'LZ6-MTW-1': 'LZ6-MTF-1', 'LZ6-KdoWLage-1': 'LZ6-KdoWDrohne-1',
 }
 # Straßenpositionen wurden anhand der vom Spieler gelieferten Karte bestimmt.
 PLACES = [
@@ -1291,7 +1299,7 @@ def _send_home(r, v, now):
     else:
         start = vehicle_position(v, now)
         if towed and tuple(towed['base']) != tuple(v['base']):
-            # Fremder Anhänger (Abrollbehälter eines LZ auf dem WLF des FTZ): erst dort abstellen, dann heim.
+            # Fremder Anhänger (Abrollbehälter eines LZ auf dem WLF von LZ 6): erst dort abstellen, dann heim.
             drop = plan_legs(r, v, [(start, towed['base'], True)])
             _start_trip(towed, 'rueckfahrt', *drop, now)
             towed['status'] = 1

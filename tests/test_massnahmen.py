@@ -160,9 +160,9 @@ def test_muelltonne_geht_mit_tankwasser(room):
     assert inc['mn']['zaehler']['wasser_aus'] == 0 and inc['mn']['stufe_max'] == 0
 
 
-@pytest.mark.parametrize('vehicle, tank', [('GH1-LF10-1', 1200), ('LZ2-MLF-1', 1000), ('LZ1-HLF20-1', 2000)])
+@pytest.mark.parametrize('vehicle, tank', [('LZ4-LF20KatS-1', 1000), ('LZ6-TLF1625-1', 2500), ('LZ1-HLF20-1', 2000)])
 def test_b1_mit_echter_flotte_spielbar(room, vehicle, tank):
-    """Fähigkeiten und Tank kommen aus game/flotte.py: auch LF 10 (Gerätehaus) und MLF (Staffel) löschen B 1."""
+    """Fähigkeiten und Tank kommen aus game/flotte.py: auch LF 20 KatS und TLF 16/25 (Staffel) löschen B 1."""
     ls, gf, inc, v, t = f1_vor_ort(room, 'F1 · Gartenhütte', vehicle=vehicle)
     assert v['tank'] == tank == massnahmen.tank_voll(v)
     starten(room, gf, inc, 'erkunden', t)
@@ -354,7 +354,7 @@ def test_kein_freier_trupp_und_fuehrung(room):
 
 
 def test_kdow_kann_nur_erkunden(room):
-    ls, gf, inc, v, t = f1_vor_ort(room, vehicle='LZ6-KdoWLage-1')
+    ls, gf, inc, v, t = f1_vor_ort(room, vehicle='LZ6-KdoWDrohne-1')
     with pytest.raises(ValueError, match='🔒 Nur Fahrzeuge mit Pumpe'):
         starten(room, gf, inc, 'wasser', t)
     starten(room, gf, inc, 'erkunden', t)
@@ -441,7 +441,8 @@ def ki_spielt(inc, vehicles, start=NOW, dauer=400):
 
 
 @pytest.mark.parametrize('variante', ['Mülltonne', 'Gartenhütte', 'Hecke', 'PKW'])
-@pytest.mark.parametrize('kind', ['LF 20', 'HLF 20', 'HLF 10', 'LF 10', 'MLF', 'TSF-W', 'TLF 3000'])
+# Das TSF hat keinen Tank: ohne Hydrant greift die KI zu spät an, es fährt bei Bränden laut AAO nicht allein.
+@pytest.mark.parametrize('kind', ['LF 20', 'HLF 20', 'LF 20 KatS', 'TLF 16/25', 'TLF-W'])
 def test_ki_gf_loest_f1_mit_einem_fahrzeug(variante, kind):
     for n in range(15):
         inc, vehicles = ki_einsatz(f'id{n:04d}', variante, kind)

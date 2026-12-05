@@ -4,7 +4,7 @@ from collections import Counter
 
 import pytest
 
-from game import aao, einsaetze, engine, persistence
+from game import aao, einsaetze, engine, flotte, persistence
 
 NOW = 1_000_000.0
 FLOTTE = aao.flotte_liste()
@@ -36,14 +36,26 @@ def test_alle_stichworte_aus_dem_pdf():
     assert set(aao.STICHWORTE) == {
         'B 1', 'B 2', 'B 2 Y', 'B 3', 'B 4', 'BMA', 'B Container', 'B Schiene', 'VEG 1', 'VEG 2', 'VEG 3',
         'TH 1', 'TH 2', 'TH Y', 'TH 3', 'TH Öl', 'TH Wasser', 'TH Sturm', 'TH Tier', 'TH Bahn', 'TH Drohne',
-        'ABC 1', 'ABC 2', 'ABC 3', 'MANV 1', 'MANV 2', 'Verpflegung', 'Nachschub', 'Führung'}
+        'TH Strom', 'ABC 1', 'ABC 2', 'ABC 3', 'MANV 1', 'MANV 2', 'Verpflegung', 'Nachschub', 'Führung'}
 
 
 def test_regeltext_mit_gruppe_sonderfall_und_bedingung():
-    b1, = aao.parse_alarm('zuständig: 1 HLF/LF (LZ2: MLF)')
-    assert b1['typen'] == ['HLF 20', 'HLF 10', 'LF 20', 'LF 10', 'LF 20 Wald'] and b1['sonder'] == {'LZ2': ['MLF']}
+    b1, = aao.parse_alarm('zuständig: 1 HLF/LF (LZ6: TSF)')
+    assert b1['typen'] == ['HLF 20', 'LF 20', 'LF 20 KatS', 'TSF'] and b1['sonder'] == {'LZ6': ['TSF']}
     dlk, = aao.parse_alarm('LZ1: 1 DLK 23/12 [Rettungshöhe über 8 m]')
     assert dlk['typen'] == ['DLK 23/12'] and dlk['optional'] and dlk['bedingung'] == 'Rettungshöhe über 8 m'
+    # Typnamen mit Schrägstrich bleiben ein Typ, „RW/RW-L“ und „DLK“ sind Gruppen.
+    assert aao.parse_alarm('LZ6: 1 TLF 16/25')[0]['typen'] == ['TLF 16/25']
+    assert aao.parse_alarm('LZ2: 1 GW-A/S')[0]['typen'] == ['GW-A/S']
+    assert aao.parse_alarm('LZ1 oder LZ6: 1 RW/RW-L')[0]['typen'] == ['RW', 'RW-L']
+    assert aao.parse_alarm('zuständig: 1 DLK')[0]['typen'] == ['DLK 23/12', 'DLK 18/12', 'DLK 12/9-LF']
+
+
+def test_aao_flotte_ist_die_spielflotte():
+    assert set(aao.AAO_FLOTTE) == set(aao.LOESCHZUEGE)
+    assert 'FTZ' not in aao.EINHEITEN and not any(e.startswith('GH') for e in aao.EINHEITEN)
+    assert aao.FACHGEBIETE == {'LZ1': 'Logistik / Verpflegung', 'LZ2': 'Dekon / Messen', 'LZ3': 'Führung',
+                               'LZ4': 'Vegetation', 'LZ5': 'Notstrom', 'LZ6': 'Wechsellader'}
 
 
 def test_einsatzbereiche_decken_alle_orte_ab():
@@ -65,52 +77,69 @@ def test_stufen_bauen_aufeinander_auf():
     assert enthaelt(pflicht('VEG 3'), pflicht('VEG 2'))
 
 
-def test_zusaetzlich_heisst_mehr_fahrzeuge_derselben_einheit():
-    # B 2: LZ 1 1x HLF 20, B 2 Y zusätzlich 1x HLF 20 → 2x HLF 20 aus LZ 1.
-    assert pflicht('B 2')[('LZ1', 'hlf20')] == 1
-    assert pflicht('B 2 Y')[('LZ1', 'hlf20')] == 2
+def test_zusaetzlich_heisst_mehr_fahrzeuge():
+    # B 2: 1x HLF 20 vom zuständigen LZ 2, B 2 Y zusätzlich 1x HLF 20 und den RW aus LZ 1.
+    b2, b2y = pflicht('B 2', 'Kirchstraße'), pflicht('B 2 Y', 'Kirchstraße')
+    assert b2[('LZ2', 'hlf20')] == 1 and b2[('LZ1', 'hlf20')] == 0 and b2[('LZ1', 'rw')] == 0
+    assert b2y[('LZ2', 'hlf20')] == 1 and b2y[('LZ1', 'hlf20')] == 1 and b2y[('LZ1', 'rw')] == 1
 
 
-def test_lz2_schickt_bei_b1_ein_mlf():
-    v = aao.vorschlag('B 1', FLOTTE, ort='Kirchstraße')  # Einsatzbereich LZ 2
-    assert v['zustaendig'] == 'LZ2'
-    assert [(x['einheit'], x['typ'], x['status']) for x in v['fahrzeuge']] == [('LZ2', 'MLF', 'neu')]
+def test_lz6_schickt_bei_b1_ein_eigenes_fahrzeug():
+    v = aao.vorschlag('B 1', FLOTTE, ort='Schulstraße')  # Einsatzbereich LZ 6 (ohne HLF/LF 20)
+    assert v['zustaendig'] == 'LZ6'
+    # Bei Bränden das TLF 16/25 (Wasser an Bord), nicht das TSF ohne Tank.
+    assert [(x['einheit'], x['typ'], x['status']) for x in v['fahrzeuge']] == [('LZ6', 'TLF 16/25', 'neu')]
+    v = aao.vorschlag('TH 1', FLOTTE, ort='Schulstraße')
+    assert [(x['einheit'], x['typ']) for x in v['fahrzeuge']] == [('LZ6', 'TSF')]
     v = aao.vorschlag('B 1', FLOTTE, ort='Flurstraße')  # Einsatzbereich LZ 4
-    assert [(x['einheit'], x['typ']) for x in v['fahrzeuge']] == [('LZ4', 'HLF 10')]
+    assert [(x['einheit'], x['typ']) for x in v['fahrzeuge']] == [('LZ4', 'HLF 20')]
 
 
-def test_wasserversorgung_ab_b2():
-    for stichwort in ('B 2', 'B 2 Y', 'B 3', 'B 4'):
-        assert any(e == 'LZ2' for e, _ in pflicht(stichwort)), stichwort
-    assert not any(e == 'LZ2' for e, _ in pflicht('B 1'))
+def test_wasserversorgung_ab_b3_und_veg2():
+    for stichwort in ('B 3', 'B 4', 'VEG 2', 'VEG 3'):
+        assert pflicht(stichwort)[('LZ4', 'sw2000')] == 1, stichwort
+    for stichwort in ('B 1', 'B 2', 'B 2 Y'):
+        assert not pflicht(stichwort)[('LZ4', 'sw2000')], stichwort
 
 
 def test_besondere_regel_ergaenzt_fehlende_wasserversorgung(monkeypatch):
-    b2 = dict(aao.STICHWORTE['B 2'], alarm='zuständig: 1 HLF/LF/TLF')
-    monkeypatch.setitem(aao.STICHWORTE, 'B 2', b2)
+    b3 = dict(aao.STICHWORTE['B 3'], alarm='LZ5: 1 HLF 20')
+    monkeypatch.setitem(aao.STICHWORTE, 'B 3', b3)
     aao.regeln.cache_clear()
     try:
-        regel = [r for r in aao.regeln('B 2') if r['einheit'] == 'LZ2']
-        assert regel and regel[0]['quelle'] == 'Wasserversorgung'
+        regel = [r for r in aao.regeln('B 3') if r['einheit'] == 'LZ4']
+        assert regel and regel[0]['quelle'] == 'Wasserversorgung' and regel[0]['typen'] == ['SW 2000']
     finally:
         aao.regeln.cache_clear()
 
 
 @pytest.mark.parametrize('stichwort', ['B 2 Y', 'TH Y', 'VEG 2', 'ABC 2', 'B 3', 'TH 3', 'VEG 3', 'ABC 3'])
-def test_elw1_aus_dem_ftz_ab_b2y(stichwort):
-    assert pflicht(stichwort)[('FTZ', 'elw1')] >= 1
+def test_elw1_aus_lz1_oder_lz6_ab_b2y(stichwort):
+    p = pflicht(stichwort)
+    assert p[('LZ1', 'elw1')] + p[('LZ6', 'elw1')] >= 1
 
 
-@pytest.mark.parametrize('stichwort, elw2', [('B 3', 1), ('TH 3', 1), ('B 4', 1), ('B 2 Y', 0), ('TH Y', 0)])
-def test_elw2_ab_b3_und_th3(stichwort, elw2):
-    assert min(pflicht(stichwort)[('FTZ', 'elw2')], 1) == elw2
+@pytest.mark.parametrize('stichwort, elw2', [('B 3', 1), ('TH 3', 1), ('B 4', 1), ('MANV 2', 1), ('B 2 Y', 0),
+                                             ('TH Y', 0)])
+def test_elw2_von_lz3_ab_b3_und_th3(stichwort, elw2):
+    assert min(pflicht(stichwort)[('LZ3', 'elw2')], 1) == elw2
 
 
 @pytest.mark.parametrize('stichwort', ['B 3', 'VEG 3', 'TH 3', 'ABC 3', 'MANV 2'])
-def test_kreisbrandmeister_und_presse_ab_b3(stichwort):
-    assert pflicht(stichwort)[('FTZ', 'kdowkbm')] == 1
+def test_presse_ab_b3(stichwort):
     assert aao.PRESSE in aao.meldungen(stichwort)
     assert aao.PRESSE not in aao.meldungen('B 2 Y')
+
+
+def test_oder_regel_nimmt_das_naechste_fahrzeug():
+    # „LZ1 oder LZ2 oder LZ6: 1 DLK“: zuständiger LZ zuerst, dann der Nachbar-LZ, sonst die nächste DLK.
+    standorte = {e: e_daten['pos'] for e, e_daten in flotte.EINHEITEN.items()}
+    mit_base = [{**x, 'base': standorte[x['einheit']]} for x in FLOTTE]
+    for ort, (pos, dlk) in {'Hauptstraße': ([.39, .53], 'LZ1'), 'Kirchstraße': ([.45, .5], 'LZ2'),
+                            'Flurstraße': ([.6, .3], 'LZ6'), 'Dorfstraße': ([.575, .832], 'LZ6'),
+                            'Uferstraße': ([.4, .7], 'LZ1')}.items():
+        v = aao.vorschlag('B 2', mit_base, ort=ort, pos=pos)
+        assert [x['einheit'] for x in v['fahrzeuge'] if x['typ'].startswith('DLK')] == [dlk], ort
 
 
 def test_rettungsdienst_und_polizei_sind_virtuell():
@@ -121,35 +150,38 @@ def test_rettungsdienst_und_polizei_sind_virtuell():
 
 
 def test_abrollbehaelter_nur_mit_wlf():
-    v = aao.vorschlag('B Schiene', FLOTTE, ort='Schulstraße')
-    lz4 = [x['typ'] for x in v['fahrzeuge'] if x['einheit'] == 'LZ4']
-    assert 'AB Schiene' in lz4 and 'WLF' in lz4
+    v = aao.vorschlag('VEG 2', FLOTTE, ort='Flurstraße')
+    lz6 = [x['typ'] for x in v['fahrzeuge'] if x['einheit'] == 'LZ6']
+    assert 'AB-Wasser' in lz6 and 'WLF' in lz6
+    # Eigener Regeltext ohne WLF: der WLF der eigenen Einheit kommt dazu.
+    v = aao.vorschlag('TH 1', FLOTTE, ort='Flurstraße', eigene=(('TH 1', 'LZ1: 1 AB-Küche'),))
+    assert [(x['einheit'], x['typ']) for x in v['fahrzeuge']] == [('LZ1', 'AB-Küche'), ('LZ1', 'WLF')]
 
 
 def test_optionale_fahrzeuge_sind_markiert():
     v = aao.vorschlag('BMA', FLOTTE, ort='Schulstraße')
     optional = {x['typ'] for x in v['fahrzeuge'] if x['optional']}
-    assert optional == {'DLK 23/12', 'ELW 1'}
+    assert optional == {'DLK 12/9-LF', 'ELW 1'}  # Schulstraße: LZ 6 zuständig
 
 
 def test_ersatz_mit_hinweis_wenn_fahrzeug_belegt():
-    busy = {x['id'] for x in FLOTTE if x['einheit'] == 'LZ3' and x['typ'] == 'DLK 23/12'}
+    busy = {x['id'] for x in FLOTTE if x['typ'] == 'GW-A/S'}
     v = aao.vorschlag('B 2 Y', FLOTTE, ort='Schulstraße', frei=lambda x: x['id'] not in busy)
-    ersatz = [x for x in v['fahrzeuge'] if x['status'] == 'ersatz' and x['typ'] == 'DLK 23/12']
-    # LZ 1 hat zwei DLK, beide schon eingeplant → die DLK von LZ 3 fehlt.
-    assert not ersatz and any(f['regel'] == 'LZ 3: DLK 23/12' and f['hinweis'] == 'nicht frei' for f in v['fehlt'])
-    busy = {x['id'] for x in FLOTTE if x['einheit'] == 'LZ4' and x['typ'] == 'HLF 10'}
+    # Den GW-A/S gibt es nur einmal und ohne gleichwertiges Fahrzeug → er fehlt.
+    assert not [x for x in v['fahrzeuge'] if x['typ'] == 'GW-A/S']
+    assert any(f['regel'] == 'LZ 2: GW-A/S' and f['hinweis'] == 'nicht frei' for f in v['fehlt'])
+    busy = {x['id'] for x in FLOTTE if x['einheit'] == 'LZ4'}
     v = aao.vorschlag('B 1', FLOTTE, ort='Flurstraße', frei=lambda x: x['id'] not in busy)
     (x,) = v['fahrzeuge']
     assert x['status'] == 'ersatz' and x['einheit'] == 'LZ6' and 'nicht frei' in x['hinweis']  # Nachbar-LZ
 
 
 def test_ersatz_nimmt_spaeteren_plaetzen_nichts_weg():
-    busy = {'LZ1-hlf20-1'}
+    busy = {x['id'] for x in FLOTTE if x['typ'] == 'TLF 16/25'}
     v = aao.vorschlag('B 3', FLOTTE, ort='Schulstraße', frei=lambda x: x['id'] not in busy)
     eigene = {(x['einheit'], x['status']) for x in v['fahrzeuge'] if x['typ'] == 'HLF 20' and x['regel'] != 'zusätzlich'
-              and x['regel'].startswith(('LZ 3', 'LZ 6'))}
-    assert eigene == {('LZ3', 'neu'), ('LZ6', 'neu')}
+              and x['regel'].startswith(('LZ 4', 'LZ 5'))}
+    assert eigene == {('LZ4', 'neu'), ('LZ5', 'neu')}
 
 
 def test_hochstufen_schlaegt_nur_die_differenz_vor():
@@ -241,10 +273,10 @@ def test_leitstelle_legt_an_und_alarmiert_mit_einem_klick(stichwort):
     assert any(x['message'].startswith(f'Alarm {stichwort} · Test, Flurstraße – ') for x in r['radio'])
 
 
-def test_lz2_schickt_bei_b1_ein_mlf_auch_in_der_spiellogik():
+def test_lz2_schickt_bei_b1_sein_hlf_auch_in_der_spiellogik():
     r, ls = aao_raum()
     v = vorschlag(r, ls, 'B 1', 'Kirchstraße')
-    assert [(x['einheit'], x['typ']) for x in v['fahrzeuge']] == [('LZ2', 'MLF')]
+    assert [(x['einheit'], x['typ']) for x in v['fahrzeuge']] == [('LZ2', 'HLF 20')]
 
 
 def test_rettungsdienst_faehrt_bei_menschenleben_mit_statt_funkmeldung():
@@ -277,7 +309,7 @@ def test_nur_ein_elw_je_einsatz_elw2_bevorzugt():
     r, ls = aao_raum()
     v = vorschlag(r, ls, 'B 3')
     elw = [x for x in v['fahrzeuge'] if x['typ'] in ('ELW 1', 'ELW 2')]
-    assert len(elw) >= 3
+    assert len(elw) >= 2
     assert [x['typ'] for x in elw if not x['optional']] == ['ELW 2']
     assert all('nur ein ELW' in x['bedingung'] for x in elw if x['optional'])
     inc, ids, _ = anlegen(r, ls, 'B 3')
@@ -338,35 +370,34 @@ def test_vorschlag_veraendert_den_raum_nicht():
 def test_spielerfahrzeug_wird_bevorzugt():
     r, ls = aao_raum()
     gf = join(r, 2, 'Ben')
-    act(r, gf, 2, 'claim', vehicle='LZ1-HLF20-2')
-    v = vorschlag(r, ls, 'B 2', 'Schulstraße')
-    lz1 = [x['id'] for x in v['fahrzeuge'] if x['einheit'] == 'LZ1' and x['typ'] == 'HLF 20']
-    assert lz1 == ['LZ1-HLF20-2']
+    act(r, gf, 2, 'claim', vehicle='LZ4-LF20KatS-1')
+    v = vorschlag(r, ls, 'B 1', 'Flurstraße')
+    assert [x['id'] for x in v['fahrzeuge']] == ['LZ4-LF20KatS-1']
 
 
 def test_leitstelle_darf_aao_mit_ki_besatzung_alarmieren_im_mehrspieler():
     r, ls = aao_raum()
     gf = join(r, 2, 'Ben')
-    act(r, gf, 2, 'claim', vehicle='LZ5-TLF3000-1')  # freies Spielerfahrzeug, nicht in der AAO
+    act(r, gf, 2, 'claim', vehicle='LZ5-GW-L2-1')  # freies Spielerfahrzeug, nicht in der AAO
     inc, ids, _ = anlegen(r, ls, 'B 2', 'Schulstraße')
     assert set(ids) <= set(inc['assigned']) and all(not r['vehicles'][i]['owner'] for i in ids)
 
 
 def test_abrollbehaelter_faehrt_mit_dem_geplanten_wlf():
     r, ls = aao_raum()
-    inc, ids, v = anlegen(r, ls, 'B Schiene')
-    ab, wlf = r['vehicles']['LZ4-AB-Schiene-1'], r['vehicles']['LZ4-WLF-1']
-    assert {'LZ4-AB-Schiene-1', 'LZ4-WLF-1'} <= set(ids)
+    inc, ids, v = anlegen(r, ls, 'VEG 2')
+    ab, wlf = r['vehicles']['LZ6-AB-Wasser-1'], r['vehicles']['LZ6-WLF-1']
+    assert {'LZ6-AB-Wasser-1', 'LZ6-WLF-1'} <= set(ids)
     assert wlf['towing'] == ab['id'] and ab['towed_by'] == wlf['id']
-    assert [vid for vid in inc['assigned'] if r['vehicles'][vid]['kind'] == 'WLF'] == ['LZ4-WLF-1']
+    assert [vid for vid in inc['assigned'] if r['vehicles'][vid]['kind'] == 'WLF'] == ['LZ6-WLF-1']
 
 
-def test_anhaenger_nimmt_das_hlf_aus_der_auswahl():
+def test_anhaenger_und_abrollbehaelter_der_verpflegung():
     r, ls = aao_raum()
-    inc, ids, v = anlegen(r, ls, 'TH Tier', meldebild='Katze auf Baum')
-    hlf = next(x['id'] for x in v['fahrzeuge'] if x['typ'] == 'HLF 20')
-    assert r['vehicles'][hlf]['towing'] == 'LZ1-AnhTierrettung-1'
-    assert [vid for vid in inc['assigned'] if r['vehicles'][vid]['kind'] == 'HLF 20'] == [hlf]
+    inc, ids, v = anlegen(r, ls, 'Verpflegung', meldebild='Langer Einsatz')
+    assert r['vehicles']['LZ1-GW-L1-1']['towing'] == 'LZ1-AnhKuehlung-1'
+    assert r['vehicles']['LZ1-WLF-1']['towing'] == 'LZ1-AB-Kueche-1'
+    assert [vid for vid in inc['assigned'] if r['vehicles'][vid]['kind'] == 'GW-L1'] == ['LZ1-GW-L1-1']
 
 
 # ------------------------------------------------------------------ Einsatzkatalog (#53) und AAO

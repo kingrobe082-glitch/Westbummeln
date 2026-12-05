@@ -21,10 +21,10 @@ def act(r, pid, account, action, now=NOW, developer=False, **data):
     return engine.handle(r, {'action': action, 'id': pid, **data}, account, 'x', developer, now)
 
 
-def test_fleet_has_82_vehicles_on_station(room):
-    # 78 Feuerwehrfahrzeuge (game/flotte.py), dazu der Rettungsdienst mit 3 RTW und 1 NEF
-    assert len(room['vehicles']) == 82
-    assert room['vehicles']['LZ5-LF20Wald-1']['call'] == 'Florian Westbummeln 5 LF 20-1'
+def test_fleet_has_66_vehicles_on_station(room):
+    # 62 Feuerwehrfahrzeuge (game/flotte.py), dazu der Rettungsdienst mit 3 RTW und 1 NEF
+    assert len(room['vehicles']) == 66
+    assert room['vehicles']['LZ5-LF20-1']['call'] == 'Florian Westbummeln 5 LF 20-1'
     assert room['vehicles']['LZ1-DLK2312-1']['call'] == 'Florian Westbummeln 1 DLK-1'
     assert [v['kind'] for v in room['vehicles'].values() if v['org'] == 'rd'] == ['RTW', 'RTW', 'RTW', 'NEF']
     assert all(v['phase'] == 'wache' and v['status'] == 2 for v in room['vehicles'].values())
@@ -50,12 +50,12 @@ def test_full_mission_flow(room):
     assert room['dispatcher'] == ls
     with pytest.raises(ValueError, match='Leitstelle ist bereits besetzt'):
         act(room, gf, 2, 'take_ls')
-    act(room, gf, 2, 'claim', vehicle='LZ2-MLF-2')
+    act(room, gf, 2, 'claim', vehicle='LZ2-LF20-1')
     act(room, ls, 1, 'incident', title='F2 · Wohnungsbrand', address='Hauptstraße 5')
     inc = room['incidents'][-1]
     assert inc['pos'] == [.39, .53]
-    act(room, ls, 1, 'dispatch', incident=inc['id'], vehicle='LZ2-MLF-2')
-    vehicle = room['vehicles']['LZ2-MLF-2']
+    act(room, ls, 1, 'dispatch', incident=inc['id'], vehicle='LZ2-LF20-1')
+    vehicle = room['vehicles']['LZ2-LF20-1']
     # Spielerfahrzeug: alarmiert, rückt aber erst mit Status 3 aus.
     assert (vehicle['phase'], vehicle['status'], vehicle['incident']) == ('wache', 2, inc['id'])
     engine.update(room, NOW + 5)
