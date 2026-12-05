@@ -1,8 +1,7 @@
 """Die echte Flotte der FF Westbummeln: Einheiten, Fahrzeugtypen und Fahrzeuge.
 
-Quellen (Stand 10.11.2026): Wachübersicht, Alarm- und Ausrückeordnung (Abschnitt 2) und
-Funkrufnamen-Verzeichnis der FF Westbummeln. Die Gerätehäuser GH1–GH5 haben je ein LF 10
-(Entscheidung Lars, 27.11.2026); Anhänger, Abrollbehälter, ATV und die Gerätehäuser stehen nicht im
+Quellen: Fahrzeugliste der FF Westbummeln (Stand 05.12.2026, sechs Löschzüge LZ 1–LZ 6, FTZ und
+Gerätehäuser aufgelöst) und Funkrufnamen-Verzeichnis. Anhänger und Abrollbehälter stehen nicht im
 Funkrufnamen-Verzeichnis, ihre Rufnamen folgen demselben Schema (Vorschlag).
 
 Diese Datei ist die Datenschnittstelle für Spiellogik und AAO: Kennungen und Typnamen nur
@@ -17,64 +16,36 @@ import re
 
 # ------------------------------------------------------------------ Einheiten
 
-# Wachen auf der gedruckten Karte (Gebäude), über die die Einheiten verteilt sind.
-_WACHE_ALTSTADT = [.466, .51]  # gedruckt „LZ2 FW Altstadt“ (E4)
-
 EINHEITEN = {
     'LZ1': {
-        'name': 'LZ 1 Mitte', 'standort_nr': 1, 'fachgebiet': 'Brandschutz',
+        'name': 'LZ 1 Stadtmitte', 'standort_nr': 1, 'fachgebiet': 'Logistik / Verpflegung',
         'wehrleitung': 'Samuel', 'stv': 'Felix', 'pos': [.41, .49],
         'karte': 'Gebäude „Freiwillige Feuerwehr Westbummeln“ (D4)', 'schild': [.395, .432],
     },
     'LZ2': {
-        'name': 'LZ 2 Altstadt', 'standort_nr': 2, 'fachgebiet': 'Wasserversorgung',
-        'wehrleitung': 'Jonas', 'stv': 'Sev', 'pos': _WACHE_ALTSTADT,
+        'name': 'LZ 2 Altstadt', 'standort_nr': 2, 'fachgebiet': 'Dekon / Messen',
+        'wehrleitung': 'Jonas', 'stv': 'Sev', 'pos': [.466, .51],
         'karte': 'FW Altstadt (E4, gedruckt „LZ2“)', 'schild': [.488, .471],
     },
     'LZ3': {
-        'name': 'LZ 3 Süd', 'standort_nr': 3, 'fachgebiet': 'Verpflegung',
+        'name': 'LZ 3 Süd', 'standort_nr': 3, 'fachgebiet': 'Führung',
         'wehrleitung': 'Fynn', 'stv': 'Jonas', 'pos': [.548, .80],
         'karte': 'FW Süd (G6, gedruckt „LZ5“)', 'schild': [.573, .749],
     },
     'LZ4': {
-        'name': 'LZ 4 Nord', 'standort_nr': 4, 'fachgebiet': 'Technische Hilfeleistung',
+        'name': 'LZ 4 Nord', 'standort_nr': 4, 'fachgebiet': 'Vegetation',
         'wehrleitung': 'Finn', 'stv': 'Paul', 'pos': [.565, .215],
         'karte': 'FW Nord (B6, gedruckt „LZ3“)', 'schild': [.59, .163],
     },
     'LZ5': {
-        'name': 'LZ 5 West', 'standort_nr': 5, 'fachgebiet': 'Vegetation',
+        'name': 'LZ 5 West', 'standort_nr': 5, 'fachgebiet': 'Notstrom',
         'wehrleitung': 'Robin', 'stv': 'Lars', 'pos': [.235, .55],
         'karte': 'FW West (E1, gedruckt „LZ1“)', 'schild': [.26, .50],
     },
     'LZ6': {
-        'name': 'LZ 6 Ost', 'standort_nr': 6, 'fachgebiet': 'Lagedienst',
+        'name': 'LZ 6 Ost', 'standort_nr': 6, 'fachgebiet': 'Wechsellader',
         'wehrleitung': 'Benji', 'stv': 'Linnea', 'pos': [.827, .46],
         'karte': 'FW Ost (D10, gedruckt „LZ4“)', 'schild': [.85, .414],
-    },
-    'FTZ': {
-        'name': 'FTZ Westbummeln', 'standort_nr': 7, 'fachgebiet': 'Führung und Logistik',
-        'wehrleitung': 'Chris (Kreisbrandmeister)', 'stv': None, 'pos': _WACHE_ALTSTADT,
-        'karte': 'bei LZ 2 Altstadt (E4)', 'schild': None,
-    },
-    'GH1': {
-        'name': 'GH Birkenhof', 'standort_nr': 8, 'fachgebiet': None, 'wehrleitung': None, 'stv': None,
-        'pos': [.38, .16], 'karte': 'Birkenweg 5 (B3)', 'schild': None,
-    },
-    'GH2': {
-        'name': 'GH Ahorn', 'standort_nr': 9, 'fachgebiet': None, 'wehrleitung': None, 'stv': None,
-        'pos': [.90, .37], 'karte': 'Ahornallee 12 (C11)', 'schild': None,
-    },
-    'GH3': {
-        'name': 'GH Tannenfeld', 'standort_nr': 10, 'fachgebiet': None, 'wehrleitung': None, 'stv': None,
-        'pos': [.88, .23], 'karte': 'Tannenweg 8 (B11)', 'schild': None,
-    },
-    'GH4': {
-        'name': 'GH Bummelbach', 'standort_nr': 11, 'fachgebiet': None, 'wehrleitung': None, 'stv': None,
-        'pos': [.27, .84], 'karte': 'Bachstraße 6 (G2)', 'schild': None,
-    },
-    'GH5': {
-        'name': 'GH Industrie', 'standort_nr': 12, 'fachgebiet': None, 'wehrleitung': None, 'stv': None,
-        'pos': [.92, .84], 'karte': 'Werkstraße 7 (G10)', 'schild': None,
     },
 }
 # Gedruckte Wache ohne Einheit: Das Frontend überdeckt dort das Schild „LZ6 FW Nordwest“.
@@ -94,66 +65,61 @@ def _typ(kategorie, sitze, grafik, faehigkeiten, tank_l=0, funk=None, zug=()):
 
 # Löschfahrzeuge mit Pumpe können auch eine Wasserversorgung (Hydrant) aufbauen (Maßnahmen F1, PR #45).
 _LOESCH = ('loeschen', 'pumpe', 'wasserversorgung', 'atemschutz')
-_KUECHE = ('GW-L1', 'MZF')
+_WLF = ('WLF', 'WLF-K')
 TYPEN = {
     # Löschfahrzeuge
     'HLF 20': _typ(KFZ, 9, 'hlf', (*_LOESCH, 'rettungssatz'), 2000),
-    'HLF 10': _typ(KFZ, 9, 'hlf', (*_LOESCH, 'rettungssatz'), 1000),
     'LF 20': _typ(KFZ, 9, 'lf', _LOESCH, 2000),
-    'LF 20 Wald': _typ(KFZ, 9, 'lf', (*_LOESCH, 'wald', 'gelaende'), 2000, funk='LF 20'),
-    'LF 10': _typ(KFZ, 9, 'lf-klein', _LOESCH, 1200),
-    'MLF': _typ(KFZ, 6, 'lf-klein', _LOESCH, 1000),
-    'TSF-W': _typ(KFZ, 6, 'lf-klein', _LOESCH, 750),
-    'TLF 3000': _typ(KFZ, 3, 'tlf', (*_LOESCH, 'wasser_transport'), 3000),
-    'TLF 4000': _typ(KFZ, 3, 'tlf', (*_LOESCH, 'wasser_transport'), 4000),
-    'GTLF': _typ(KFZ, 3, 'tlf', ('loeschen', 'pumpe', 'wasserversorgung', 'wasser_transport', 'wald'), 8000),
-    # Hubrettung, Rüst- und Gerätewagen
+    'LF 20 KatS': _typ(KFZ, 9, 'lf', (*_LOESCH, 'gelaende'), 1000),
+    'TLF 16/25': _typ(KFZ, 6, 'tlf', (*_LOESCH, 'wasser_transport'), 2500, funk='TLF'),
+    'TLF-W': _typ(KFZ, 3, 'tlf', (*_LOESCH, 'wasser_transport', 'wald', 'gelaende'), 4000),
+    'TSF': _typ(KFZ, 6, 'lf-klein', _LOESCH),
+    # Hubrettung (die DLK 12/9 mit Löschgruppe zählt als Drehleiter)
     'DLK 23/12': _typ(KFZ, 3, 'dlk', ('hubrettung',), funk='DLK'),
+    'DLK 18/12': _typ(KFZ, 3, 'dlk', ('hubrettung',), funk='DLK'),
+    'DLK 12/9-LF': _typ(KFZ, 6, 'dlk', ('hubrettung', 'loeschen', 'pumpe'), 1000, funk='DLK'),
+    # Rüst- und Gerätewagen
     'RW': _typ(KFZ, 3, 'rw', ('rettungssatz', 'heben', 'oel')),
+    'RW-L': _typ(KFZ, 3, 'rw', ('rettungssatz', 'heben', 'oel', 'logistik')),
     'GW-L1': _typ(KFZ, 3, 'gw', ('logistik', 'verpflegung')),
-    'GW-Öl': _typ(KFZ, 3, 'gw', ('oel',)),
-    'GW HRett': _typ(KFZ, 6, 'gw', ('hoehenrettung',)),
-    'GW-G': _typ(KFZ, 3, 'gw', ('gefahrgut',)),
-    'GW-Nachschub': _typ(KFZ, 3, 'gw', ('logistik', 'atemschutz')),
-    'GW-MANV': _typ(KFZ, 3, 'gw', ('manv',)),
+    'GW-L2': _typ(KFZ, 3, 'gw', ('logistik', 'wasserversorgung', 'strom')),
+    'GW-Dekon P': _typ(KFZ, 6, 'gw', ('dekon',)),
+    'GW-Dekon G': _typ(KFZ, 3, 'gw', ('dekon', 'gefahrgut')),
+    'GW-Mess': _typ(KFZ, 3, 'gw', ('messen', 'gefahrgut')),
+    'GW-A/S': _typ(KFZ, 3, 'gw', ('atemschutz', 'strahlenschutz')),
     'SW 2000': _typ(KFZ, 3, 'gw', ('wasserversorgung',)),
-    'Tankwagen': _typ(KFZ, 2, 'tlf', ('wasser_transport',), 10000),
     'WLF': _typ(KFZ, 3, 'wlf', ('wechsellader',)),
+    'WLF-K': _typ(KFZ, 3, 'wlf', ('wechsellader', 'heben')),
     # Führung und Transport
     'ELW 1': _typ(KFZ, 4, 'elw1', ('fuehrung',)),
     'ELW 2': _typ(KFZ, 6, 'elw2', ('fuehrung',)),
-    'KdoW Wald': _typ(KFZ, 4, 'kdow', ('fuehrung', 'wald', 'gelaende'), funk='KdoW'),
-    'KdoW Lage': _typ(KFZ, 4, 'kdow', ('fuehrung',), funk='KdoW'),
-    'KdoW KBM': _typ(KFZ, 4, 'kdow', ('fuehrung',), funk='KdoW'),
-    'MTW': _typ(KFZ, 9, 'kdow', ('transport',)),
-    'MZF': _typ(KFZ, 6, 'kdow', ('transport', 'logistik')),
-    'MZF Drohne': _typ(KFZ, 6, 'kdow', ('transport', 'drohne'), funk='MZF'),
-    'ATV': _typ(KFZ, 2, 'atv', ('gelaende', 'wald')),
+    'KdoW': _typ(KFZ, 4, 'kdow', ('fuehrung',)),
+    'KdoW Drohne': _typ(KFZ, 4, 'kdow', ('fuehrung', 'drohne'), funk='KdoW'),
+    'MTF': _typ(KFZ, 9, 'kdow', ('transport',)),
+    'KRAD': _typ(KFZ, 1, 'kdow', ('erkundung',)),
     # Rettungsdienst (keine Feuerwehr-Einheit, fährt im Spiel mit; siehe RETTUNGSDIENST unten)
     'RTW': _typ(KFZ, 2, 'rtw', ('rettungsdienst',)),
     'NEF': _typ(KFZ, 2, 'nef', ('rettungsdienst', 'notarzt')),
     # Anhänger: fahren nur hinter einem passenden Zugfahrzeug derselben Einheit
-    'Anh Tierrettung': _typ(ANHAENGER, 0, 'anh', ('tierrettung',), zug=('HLF 20',)),
-    'Anh Küche': _typ(ANHAENGER, 0, 'anh', ('verpflegung',), zug=_KUECHE),
-    'Anh Kühlung': _typ(ANHAENGER, 0, 'anh', ('verpflegung',), zug=_KUECHE),
-    'Anh Radlader': _typ(ANHAENGER, 0, 'anh', ('heben', 'gelaende'), zug=('GTLF', 'TLF 4000', 'WLF')),
-    'Anh ATV Trans': _typ(ANHAENGER, 0, 'anh', ('gelaende', 'transport'), zug=('KdoW Wald', 'LF 20 Wald')),
-    # Abrollbehälter: nur auf einem WLF derselben Einheit oder des FTZ
-    'AB-Schlauch': _typ(AB, 0, 'ab', ('wasserversorgung',), zug=('WLF',)),
-    'AB-Wasser': _typ(AB, 0, 'ab', ('wasser_transport',), 10000, zug=('WLF',)),
-    'AB-Schiene': _typ(AB, 0, 'ab', ('schiene',), zug=('WLF',)),
-    'AB-Wald': _typ(AB, 0, 'ab', ('wald', 'logistik'), zug=('WLF',)),
-    'AB-Dekon P': _typ(AB, 0, 'ab', ('dekon',), zug=('WLF',)),
-    'AB-Dekon G': _typ(AB, 0, 'ab', ('dekon', 'gefahrgut'), zug=('WLF',)),
-    'AB-Telelader': _typ(AB, 0, 'ab', ('heben', 'logistik'), zug=('WLF',)),
+    'FwAnh': _typ(ANHAENGER, 0, 'anh', ('logistik',), zug=('MTF', 'KdoW', 'KdoW Drohne')),
+    'FwAnh E-Mobil': _typ(ANHAENGER, 0, 'anh', ('erkundung', 'transport'), funk='FwAnh', zug=('MTF', 'KdoW')),
+    'Anh Kühlung': _typ(ANHAENGER, 0, 'anh', ('verpflegung',), zug=('GW-L1', 'GW-L2', 'MTF')),
+    'NEA 200': _typ(ANHAENGER, 0, 'anh', ('strom',), funk='NEA200', zug=('GW-L2', 'LF 20', 'HLF 20')),
+    # Abrollbehälter: nur auf einem WLF derselben Einheit oder von LZ 6 (AB_POOL)
+    'AB-Küche': _typ(AB, 0, 'ab', ('verpflegung',), zug=_WLF),
+    'AB-Wasser': _typ(AB, 0, 'ab', ('wasser_transport',), 10000, zug=_WLF),
+    'AB-Rüst': _typ(AB, 0, 'ab', ('heben', 'rettungssatz', 'logistik'), zug=_WLF),
+    'AB-G': _typ(AB, 0, 'ab', ('gefahrgut', 'oel'), zug=_WLF),
+    'AB-Mulde': _typ(AB, 0, 'ab', ('logistik',), zug=_WLF),
+    'AB-Aufenthalt': _typ(AB, 0, 'ab', ('verpflegung', 'logistik'), zug=_WLF),
 }
 # Einheit, deren WLF Abrollbehälter aller Löschzüge tragen dürfen.
-AB_POOL = 'FTZ'
+AB_POOL = 'LZ6'
 
 
 def _rolle(typ, t):
     """Rolle für den Fahrzeugbedarf der Einsätze (game.einsaetze): fw = Löschfahrzeug mit Staffel/Gruppe
-    (HLF, LF, MLF, TSF-W), dlk = Hubrettung, elw = Einsatzleitwagen (übernimmt einen Einsatz), rtw/nef =
+    (HLF, LF, TLF 16/25, TSF), dlk = Hubrettung, elw = Einsatzleitwagen (übernimmt einen Einsatz), rtw/nef =
     Rettungsdienst, kdow = alles andere (alarmiert die KI-Leitstelle nicht von selbst)."""
     if typ in ('RTW', 'NEF'):
         return typ.lower()
@@ -171,20 +137,20 @@ for _name, _t in TYPEN.items():
 
 # ------------------------------------------------------------------ Fahrzeuge
 
-# Bestand je Einheit in der Reihenfolge der Wachübersicht: (Typ, Anzahl).
+# Bestand je Einheit in der Reihenfolge der Fahrzeugliste: (Typ, Anzahl).
+_GRUND = [('HLF 20', 1), ('LF 20', 1), ('KdoW', 1), ('MTF', 1)]
 BESTAND = {
-    'LZ1': [('HLF 20', 2), ('TLF 3000', 1), ('LF 20', 1), ('DLK 23/12', 2), ('MTW', 2), ('Anh Tierrettung', 1)],
-    'LZ2': [('MLF', 2), ('TSF-W', 2), ('WLF', 2), ('Tankwagen', 1), ('SW 2000', 2), ('MTW', 4),
-            ('AB-Schlauch', 1), ('AB-Wasser', 1)],
-    'LZ3': [('HLF 20', 1), ('DLK 23/12', 1), ('ELW 1', 1), ('GW-L1', 1), ('MZF', 2), ('Anh Küche', 1),
-            ('Anh Kühlung', 1)],
-    'LZ4': [('HLF 10', 2), ('RW', 2), ('GW-Öl', 1), ('WLF', 1), ('AB-Schiene', 1), ('GW HRett', 1), ('GW-G', 1)],
-    'LZ5': [('TLF 3000', 2), ('TLF 4000', 1), ('GTLF', 1), ('ATV', 2), ('KdoW Wald', 1), ('WLF', 1),
-            ('LF 20 Wald', 1), ('AB-Wald', 1), ('AB-Schlauch', 1), ('Anh Radlader', 1), ('Anh ATV Trans', 1)],
-    'LZ6': [('HLF 20', 1), ('RW', 1), ('MTW', 2), ('MZF Drohne', 2), ('ELW 1', 1), ('KdoW Lage', 1)],
-    'FTZ': [('KdoW KBM', 1), ('ELW 1', 2), ('ELW 2', 1), ('GW-Nachschub', 1), ('GW-MANV', 1), ('WLF', 2),
-            ('AB-Dekon P', 1), ('AB-Dekon G', 1), ('AB-Telelader', 1)],
-    **{f'GH{n}': [('LF 10', 1)] for n in range(1, 6)},
+    'LZ1': [*_GRUND, ('FwAnh', 1), ('DLK 23/12', 1), ('ELW 1', 1), ('RW', 1), ('GW-L1', 1), ('GW-L2', 1),
+            ('WLF', 1), ('AB-Küche', 1), ('Anh Kühlung', 1)],
+    'LZ2': [*_GRUND, ('FwAnh', 1), ('DLK 18/12', 1), ('GW-Dekon P', 1), ('GW-Dekon G', 1), ('GW-Mess', 1),
+            ('GW-A/S', 1)],
+    'LZ3': [*_GRUND, ('FwAnh', 1), ('ELW 2', 1), ('KRAD', 2)],
+    'LZ4': [*_GRUND, ('FwAnh', 1), ('SW 2000', 1), ('TLF-W', 2), ('LF 20 KatS', 1)],
+    # Der FwAnh von LZ 5 trägt 2 E-MTB und 2 E-Scooter.
+    'LZ5': [*_GRUND, ('FwAnh E-Mobil', 1), ('GW-L2', 1), ('NEA 200', 1)],
+    'LZ6': [('TLF 16/25', 1), ('TSF', 1), ('KdoW Drohne', 1), ('MTF', 1), ('FwAnh', 1), ('ELW 1', 1),
+            ('DLK 12/9-LF', 1), ('RW-L', 1), ('WLF-K', 1), ('WLF', 1), ('AB-Wasser', 1), ('AB-Rüst', 1),
+            ('AB-G', 1), ('AB-Mulde', 1), ('AB-Aufenthalt', 1)],
 }
 _ASCII = str.maketrans({'Ä': 'Ae', 'Ö': 'Oe', 'Ü': 'Ue', 'ä': 'ae', 'ö': 'oe', 'ü': 'ue', 'ß': 'ss'})
 
@@ -218,7 +184,7 @@ def _fahrzeuge():
     return liste
 
 
-FAHRZEUGE = _fahrzeuge()  # nur Feuerwehr (Wachübersicht + GH): 78 Fahrzeuge
+FAHRZEUGE = _fahrzeuge()  # nur Feuerwehr (Fahrzeugliste): 62 Fahrzeuge
 
 # Rettungsdienst: keine Einheit der FF, deshalb nicht in EINHEITEN/FAHRZEUGE. Die Fahrzeuge stehen an
 # Rettungswachen bei den Feuerwachen (wie bisher im Spiel) und haben dafür eine eigene Position.
@@ -251,7 +217,7 @@ def mit_faehigkeit(faehigkeit, einheit=None):
 def zugfahrzeuge_fuer(fahrzeug_id):
     """Alle Fahrzeuge, die diesen Anhänger bzw. Abrollbehälter ziehen dürfen, in Vorzugsreihenfolge:
     erst die eigene Einheit (in der Reihenfolge von TYPEN[typ]['zug']), bei Abrollbehältern danach die
-    WLF des FTZ. Leer für Kfz."""
+    WLF von AB_POOL (LZ 6). Leer für Kfz."""
     f = FAHRZEUG[fahrzeug_id]
     typ = TYPEN[f['typ']]
     if typ['kategorie'] == KFZ:

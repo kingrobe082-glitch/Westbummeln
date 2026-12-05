@@ -128,7 +128,7 @@ def test_delete_removes_player_from_all_rooms(player, game_client):
     own_room = player.room
     # Allein im Raum alarmiert die KI-Leitstelle beim ersten Abruf sofort nach AAO (evtl. auch das RW).
     rooms.rooms[own_room]['ai_last'] = 10 ** 12
-    assert player.api('claim', vehicle='LZ4-RW-1').status_code == 200
+    assert player.api('claim', vehicle='LZ1-RW-1').status_code == 200
     ben = game_client()
     ben.account('register', name='Ben', email='ben@example.com', password='Ben-Funkwort-1')
     ben.room = own_room
@@ -151,11 +151,11 @@ def test_delete_removes_player_from_all_rooms(player, game_client):
 
     first = rooms.rooms[own_room]
     assert [p['name'] for p in first['players'].values()] == ['Ben']
-    assert first['vehicles']['LZ4-RW-1']['owner'] is None
+    assert first['vehicles']['LZ1-RW-1']['owner'] is None
     assert first['owner_name'] == 'Ben'
     assert first['admin'] == ben.id
     messages = [entry['message'] for entry in first['radio']]
-    assert 'Florian1 hat das Spiel verlassen. Florian Westbummeln 4 RW-1 ist wieder frei.' in messages
+    assert 'Florian1 hat das Spiel verlassen. Florian Westbummeln 1 RW-1 ist wieder frei.' in messages
     assert 'Ben verwaltet jetzt den Raum.' in messages
     second = rooms.rooms[cleo.room]
     assert [p['name'] for p in second['players'].values()] == ['Cleo']

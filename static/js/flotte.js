@@ -44,17 +44,14 @@ const WBFlotte = (() => {
     const layer = document.createElement('div');
     layer.id = 'stationBadges';
     layer.setAttribute('aria-hidden', 'true');
-    const ftz = UNITS.get('FTZ');
-    const badges = DATA.einheiten.filter(e => e.schild).map(e => {
-      const extra = ftz && e.id !== 'FTZ' && String(ftz.pos) === String(e.pos) ? `<span class="badge-extra">+ ${escape(ftz.name)}</span>` : '';
-      return `<div class="station-badge" style="left:${e.schild[0] * 100}%;top:${e.schild[1] * 100}%"><b>${escape(e.name)}</b><span>${escape(e.fachgebiet || '')}</span>${extra}</div>`;
-    });
+    const badges = DATA.einheiten.filter(e => e.schild).map(e =>
+      `<div class="station-badge" style="left:${e.schild[0] * 100}%;top:${e.schild[1] * 100}%"><b>${escape(e.name)}</b><span>${escape(e.fachgebiet || '')}</span></div>`);
     for (const w of DATA.freie_wachen) {
       badges.push(`<div class="station-badge free" style="left:${w.schild[0] * 100}%;top:${w.schild[1] * 100}%"><b>${escape(w.name)}</b><span>ohne Einheit</span></div>`);
     }
     // Legende „Löschzüge (Standorte)“ der gedruckten Karte durch die gültige Zuordnung ersetzen.
-    const rows = DATA.einheiten.filter(e => e.id.startsWith('LZ') || e.id === 'FTZ')
-      .map(e => `<li><b>${escape(e.id === 'FTZ' ? 'FTZ' : e.id.replace('LZ', 'LZ '))}</b> ${escape(e.name.replace(/^LZ \d /, ''))}${e.fachgebiet ? ` · ${escape(e.fachgebiet)}` : ''}</li>`).join('');
+    const rows = DATA.einheiten.filter(e => e.id.startsWith('LZ'))
+      .map(e => `<li><b>${escape(e.id.replace('LZ', 'LZ '))}</b> ${escape(e.name.replace(/^LZ \d /, ''))}${e.fachgebiet ? ` · ${escape(e.fachgebiet)}` : ''}</li>`).join('');
     badges.push(`<div class="station-legend"><b>Löschzüge (Standorte)</b><ul>${rows}</ul></div>`);
     layer.innerHTML = badges.join('');
     // In die zoombare Ebene (#mapStage, static/js/kartenzoom.js), damit die Schilder mitwandern.

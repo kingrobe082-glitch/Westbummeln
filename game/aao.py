@@ -5,56 +5,49 @@ Keine Django-Abhängigkeit; die Spiellogik (game.engine) ruft `vorschlag()` auf.
 
 Alarmierung je Stichwort als Regeltext, nah am PDF:
 
-    'zuständig: 1 HLF/LF (LZ2: MLF); LZ1: 1 DLK 23/12 [Rettungshöhe über 8 m]; FTZ: 1 ELW 1'
+    'zuständig: 1 HLF/LF/TLF (LZ6: TLF 16/25); LZ1 oder LZ2 oder LZ6: 1 DLK [Rettungshöhe über 8 m]'
 
 - Abschnitte mit „;“, je Abschnitt „Einheit: Fahrzeug, Fahrzeug“.
-- Einheit: `zuständig` (LZ des Einsatzbereichs), `LZ1` … `LZ6`, `FTZ`, `LZ1 oder LZ3`, `alle LZ`.
-- Fahrzeug: Anzahl und Typ (`1 DLK 23/12`) oder Typgruppe (`1 HLF/LF/TLF`, `1 TSF-W/MLF`); `alle` = die ganze Einheit.
-- `(LZ2: MLF)` = Sonderfall, wenn diese Einheit zuständig ist. `[Bedingung]` = nur bei Bedarf (optional).
+- Einheit: `zuständig` (LZ des Einsatzbereichs), `LZ1` … `LZ6`, `LZ1 oder LZ6` (das nächste freie), `alle LZ`.
+- Fahrzeug: Anzahl und Typ (`1 DLK 23/12`) oder Typgruppe (`1 HLF/LF/TLF`, `1 DLK`, `1 RW/RW-L`); `alle` = die
+  ganze Einheit.
+- `(LZ6: TLF 16/25)` = Sonderfall, wenn diese Einheit zuständig ist. `[Bedingung]` = nur bei Bedarf (optional).
 - `basis` = „Wie B 2 Y, zusätzlich …“: die Regeln der Basis gelten mit (Anzahlen addieren sich).
 """
 import re
 from functools import lru_cache
 
+from game import flotte as _flotte
+
 # ------------------------------------------------------------------ Einheiten (Abschnitt 1 und 2)
 
 LOESCHZUEGE = ('LZ1', 'LZ2', 'LZ3', 'LZ4', 'LZ5', 'LZ6')
-EINHEITEN = {
-    'LZ1': 'LZ 1 Mitte', 'LZ2': 'LZ 2 Altstadt', 'LZ3': 'LZ 3 Süd', 'LZ4': 'LZ 4 Nord', 'LZ5': 'LZ 5 West',
-    'LZ6': 'LZ 6 Ost', 'FTZ': 'FTZ Westbummeln',
-}
-FACHGEBIETE = {
-    'LZ1': 'Brandschutz', 'LZ2': 'Wasserversorgung', 'LZ3': 'Verpflegung', 'LZ4': 'Technische Hilfeleistung',
-    'LZ5': 'Vegetation', 'LZ6': 'Lagedienst',
-}
-# Fahrzeuge laut AAO, Abschnitt 2. Die Spielflotte (game/flotte.py) ist die Quelle für das Spiel; diese
-# Liste dient zum Prüfen der Regeln und als Testflotte.
-AAO_FLOTTE = {
-    'LZ1': '2 HLF 20, 1 TLF 3000, 1 LF 20, 2 DLK 23/12, 2 MTW, 1 Anh Tierrettung',
-    'LZ2': '2 MLF, 2 TSF-W, 2 WLF, 1 Tankwagen, 2 SW 2000, 4 MTW, 1 AB-Schlauch, 1 AB-Wasser',
-    'LZ3': '1 HLF 20, 1 DLK 23/12, 1 ELW 1, 1 GW-L1, 2 MZF, 1 Anh Küche, 1 Anh Kühlung',
-    'LZ4': '2 HLF 10, 2 RW, 1 GW-Öl, 1 WLF, 1 AB Schiene, 1 GW HRett, 1 GW-G',
-    'LZ5': '2 TLF 3000, 1 TLF 4000, 1 GTLF, 2 ATV, 1 KdoW Wald, 1 WLF, 1 LF 20 Wald, 1 AB Wald, 1 AB Schlauch, '
-           '1 Anh Radlader, 1 Anh ATV Trans',
-    'LZ6': '1 HLF 20, 1 RW, 2 MTW, 2 MZF Drohne, 1 ELW 1, 1 KdoW Lage',
-    'FTZ': '1 KdoW KBM, 2 ELW 1, 1 ELW 2, 1 GW-Nachschub, 1 GW-MANV, 2 WLF, 1 AB Dekon P, 1 AB Dekon G, '
-           '1 AB Telelader',
-}
+EINHEITEN = {k: e['name'] for k, e in _flotte.EINHEITEN.items()}
+FACHGEBIETE = {k: e['fachgebiet'] for k, e in _flotte.EINHEITEN.items()}
+# Fahrzeuge je Einheit als Regeltext, aus der Spielflotte (game/flotte.py); dient zum Prüfen der Regeln und als
+# Testflotte.
+AAO_FLOTTE = {e: ', '.join(f'{n} {typ}' for typ, n in bestand) for e, bestand in _flotte.BESTAND.items()}
 
-# Typgruppen in Regeln („HLF/LF“). Reihenfolge = Vorrang bei der Auswahl.
+# Typgruppen in Regeln („HLF/LF“, „DLK“). Reihenfolge = Vorrang bei der Auswahl.
 TYPGRUPPEN = {
-    'HLF': ('HLF 20', 'HLF 10'),
-    'LF': ('LF 20', 'LF 10', 'LF 20 Wald'),
-    'TLF': ('TLF 3000', 'TLF 4000', 'GTLF'),
+    'HLF': ('HLF 20',),
+    'LF': ('LF 20', 'LF 20 KatS', 'TSF'),
+    'TLF': ('TLF 16/25', 'TLF-W'),
+    'DLK': ('DLK 23/12', 'DLK 18/12', 'DLK 12/9-LF'),
 }
 # Gleichwertige Fahrzeuge für den Ersatz, wenn das verlangte Fahrzeug fehlt oder nicht frei ist.
 GLEICHWERTIG = (
-    ('HLF 20', 'HLF 10', 'LF 20', 'LF 10', 'LF 20 Wald', 'MLF', 'TSF-W'),
-    ('TLF 3000', 'TLF 4000', 'GTLF'),
-    ('MTW', 'MZF'),
-    ('KdoW', 'KdoW KBM', 'KdoW Lage', 'KdoW Wald'),
+    ('HLF 20', 'LF 20', 'LF 20 KatS', 'TLF 16/25', 'TSF'),
+    ('DLK 23/12', 'DLK 18/12', 'DLK 12/9-LF'),
+    ('ELW 1', 'ELW 2'),
+    ('KdoW', 'KdoW Drohne'),
+    ('RW', 'RW-L'),
+    ('WLF', 'WLF-K'),
+    ('GW-L1', 'GW-L2'),
+    ('GW-Dekon P', 'GW-Dekon G'),
 )
 WLF = 'WLF'
+WLF_TYPEN = ('WLF', 'WLF-K')  # tragen Abrollbehälter
 
 # ------------------------------------------------------------------ Stichworte (Abschnitte 3–7)
 
@@ -64,102 +57,110 @@ PRESSE = 'Kreispressesprecher'
 STICHWORTE = {
     # Brand
     'B 1': dict(gruppe='Brand', name='Kleinbrand', beschreibung='Mülleimer, Kleinfeuer, Fahrzeugbrand klein',
-                alarm='zuständig: 1 HLF/LF (LZ2: MLF)'),
+                alarm='zuständig: 1 HLF/LF/TLF (LZ6: TLF 16/25)'),
     'B 2': dict(gruppe='Brand', name='Mittelbrand',
                 beschreibung='Zimmer-/Wohnungsbrand, Dachstuhlbrand klein, Pkw-/Lkw-Brand',
-                alarm='zuständig: 1 HLF/LF/TLF, 1 MTW; LZ1: 1 HLF 20, 1 DLK 23/12; LZ2: 1 TSF-W/MLF; FTZ: 1 ELW 1'),
+                alarm='zuständig: 1 HLF 20 (LZ6: TLF 16/25), 1 LF 20 (LZ6: TSF), 1 KdoW (LZ6: KdoW Drohne); '
+                      'LZ1 oder LZ2 oder LZ6: 1 DLK; LZ1 oder LZ6: 1 ELW 1'),
     'B 2 Y': dict(gruppe='Brand', name='Brand, Menschenleben in Gefahr', basis='B 2', meldungen=RD_POL,
-                  alarm='LZ1: 1 HLF 20, 1 DLK 23/12; LZ4: 1 HLF 10, 1 GW HRett; LZ3: 1 DLK 23/12; LZ2: 1 MTW'),
+                  alarm='LZ1: 1 HLF 20, 1 RW; LZ2: 1 GW-A/S; LZ3: 1 KdoW'),
     'B 3': dict(gruppe='Brand', name='Großbrand', beschreibung='Gewerbe-/Industriebrand, Brand mehrerer Gebäude',
                 basis='B 2 Y', meldungen=(PRESSE,),
-                alarm='LZ1: 1 TLF 3000, 1 LF 20, 1 DLK 23/12; '
-                      'LZ2: 2 SW 2000, 1 AB-Schlauch, 1 AB-Wasser, 1 Tankwagen, 1 WLF; '
-                      'LZ3: 1 HLF 20, 1 ELW 1, 1 Anh Küche; LZ5: 1 TLF 4000, 1 AB Schlauch, 1 WLF; '
-                      'LZ6: 1 HLF 20, 1 ELW 1, 1 KdoW Lage; '
-                      'FTZ: 1 ELW 2, 1 KdoW KBM, 1 GW-Nachschub, 1 AB Telelader'),
+                alarm='LZ3: 1 ELW 2, 1 KRAD; LZ4: 1 HLF 20, 1 SW 2000, 1 TLF-W; LZ5: 1 HLF 20, 1 LF 20; '
+                      'LZ6: 1 TLF 16/25, 1 WLF, 1 AB-Wasser; LZ1: 1 GW-L2'),
     'B 4': dict(gruppe='Brand', name='Sonderlage', beschreibung='Großschadenslage / Flächenlage', basis='B 3',
-                hinweis='Alle LZ nach Anordnung der Einsatzleitung, FTZ als Führungsstelle',
+                hinweis='Alle LZ nach Anordnung der Einsatzleitung, LZ 3 (ELW 2) als Führungsstelle',
                 meldungen=('Kreisbrandmeister: Nachforderung überörtlicher Kräfte',),
-                alarm='alle LZ: 1 HLF/LF/TLF (LZ2: MLF)'),
+                alarm='alle LZ: 1 HLF/LF/TLF (LZ6: TLF 16/25); LZ1: 1 GW-L1, 1 WLF, 1 AB-Küche; '
+                      'LZ5: 1 GW-L2, 1 NEA 200'),
     'BMA': dict(gruppe='Brand', name='Brandmeldeanlage', beschreibung='Brandmeldeanlage ausgelöst',
-                alarm='zuständig: 1 HLF/LF; LZ1: 1 DLK 23/12 [Rettungshöhe über 8 m]; FTZ: 1 ELW 1 [nach Objekt]'),
+                alarm='zuständig: 1 HLF/LF/TLF (LZ6: TLF 16/25); '
+                      'LZ1 oder LZ2 oder LZ6: 1 DLK [Rettungshöhe über 8 m]; LZ1 oder LZ6: 1 ELW 1 [nach Objekt]'),
     'B Container': dict(gruppe='Brand', name='Container / Großfahrzeug', beschreibung='Brand Lkw, Bus, Container',
-                        alarm='LZ1: 1 HLF 20, 1 TLF 3000; LZ2: 1 TSF-W/MLF, 1 Tankwagen; LZ4: 1 HLF 10'),
+                        alarm='zuständig: 1 HLF/LF/TLF (LZ6: TLF 16/25); LZ4: 1 TLF-W; LZ6: 1 WLF-K [Abtransport], '
+                              '1 AB-Mulde [Abtransport]'),
     'B Schiene': dict(gruppe='Brand', name='Schiene', beschreibung='Brand an Bahnanlage / Schienenfahrzeug',
                       orte=('schiene',),
-                      alarm='LZ4: 1 HLF 10, 1 AB Schiene, 1 GW HRett; LZ2: 1 Tankwagen, 1 SW 2000; FTZ: 1 ELW 1'),
+                      alarm='zuständig: 1 HLF/LF/TLF (LZ6: TLF 16/25); LZ4: 1 TLF-W, 1 SW 2000; '
+                            'LZ1 oder LZ6: 1 RW/RW-L, 1 ELW 1'),
     # Vegetation
     'VEG 1': dict(gruppe='Vegetation', name='Kleiner Vegetationsbrand',
                   beschreibung='Kleiner Flächen-, Wiesen-, Böschungsbrand', orte=('feld', 'wald'),
-                  alarm='LZ5: 1 LF 20 Wald; zuständig: 1 HLF/LF'),
+                  alarm='LZ4: 1 TLF-W; zuständig: 1 HLF/LF/TLF (LZ6: TLF 16/25)'),
     'VEG 2': dict(gruppe='Vegetation', name='Flächen-/Waldbrand', beschreibung='Größerer Flächen- oder Waldbrand',
                   orte=('feld', 'wald'),
-                  alarm='LZ5: 1 TLF 3000, 1 TLF 4000, 1 LF 20 Wald, 1 KdoW Wald, 1 ATV, 1 Anh ATV Trans; '
-                        'LZ2: 1 Tankwagen, 1 SW 2000; FTZ: 1 ELW 1'),
+                  alarm='LZ4: 2 TLF-W, 1 LF 20 KatS, 1 SW 2000, 1 KdoW; zuständig: 1 HLF/LF; '
+                        'LZ6: 1 WLF, 1 AB-Wasser; LZ1 oder LZ6: 1 ELW 1'),
     'VEG 3': dict(gruppe='Vegetation', name='Großer Waldbrand', beschreibung='Großer Waldbrand, unwegsames Gelände',
                   orte=('feld', 'wald'), basis='VEG 2', meldungen=(PRESSE,),
-                  alarm='LZ5: alle; LZ2: 2 SW 2000, 1 AB-Schlauch, 1 AB-Wasser; LZ3: 1 ELW 1, 1 Anh Küche; '
-                        'LZ6: 2 MZF Drohne, 1 KdoW Lage; FTZ: 1 ELW 2, 1 KdoW KBM, 1 GW-Nachschub'),
+                  alarm='LZ4: alle; LZ6: 1 KdoW Drohne; LZ3: 1 ELW 2, 2 KRAD; LZ1: 1 GW-L1, 1 WLF, 1 AB-Küche; '
+                        'LZ5: 1 LF 20, 1 MTF, 1 FwAnh E-Mobil'),
     # Technische Hilfeleistung
     'TH 1': dict(gruppe='Technische Hilfe', name='Kleine Hilfeleistung', beschreibung='Tür öffnen, Ölspur, Baum',
-                 alarm='zuständig: 1 HLF/LF/MLF'),
+                 alarm='zuständig: 1 HLF/LF/TLF'),
     'TH 2': dict(gruppe='Technische Hilfe', name='Mittlere Hilfeleistung',
                  beschreibung='Verkehrsunfall mit Einklemmung, Gebäudeschaden',
-                 alarm='LZ4: 1 HLF 10, 1 RW; zuständig: 1 HLF/LF; FTZ: 1 ELW 1'),
+                 alarm='zuständig: 1 HLF 20 (LZ6: TLF 16/25); LZ1 oder LZ6: 1 RW/RW-L, 1 ELW 1'),
     'TH Y': dict(gruppe='Technische Hilfe', name='Hilfeleistung, Menschenleben in Gefahr',
                  beschreibung='VU mit mehreren eingeklemmten Personen', basis='TH 2', meldungen=RD_POL,
-                 alarm='LZ4: 1 HLF 10, 1 RW, 1 GW HRett; LZ1 oder LZ3: 1 HLF 20; LZ6: 1 RW, 1 ELW 1; FTZ: 1 ELW 1'),
+                 alarm='LZ1 oder LZ6: 1 RW/RW-L; zuständig: 1 LF 20 (LZ6: TSF); LZ3: 1 KdoW'),
     'TH 3': dict(gruppe='Technische Hilfe', name='Große Hilfeleistung',
                  beschreibung='Gebäudeeinsturz, schwerer Unfall mit vielen Fahrzeugen', basis='TH Y',
                  meldungen=(PRESSE,),
-                 alarm='LZ4: 1 WLF, 1 GW HRett; LZ1: 1 DLK 23/12, 1 HLF 20; LZ3: 1 HLF 20, 1 GW-L1; '
-                       'LZ6: 1 HLF 20, 1 KdoW Lage; FTZ: 1 ELW 2, 1 GW-MANV, 1 KdoW KBM, 1 GW-Nachschub'),
+                 alarm='LZ6: 1 WLF-K, 1 AB-Rüst; LZ3: 1 ELW 2; LZ1: 1 HLF 20, 1 GW-L2; '
+                       'LZ5: 1 HLF 20, 1 NEA 200 [Stromausfall]'),
     'TH Öl': dict(gruppe='Technische Hilfe', name='Ölschaden',
                   beschreibung='Ölschaden, Betriebsstoffe, Gewässerverunreinigung',
-                  alarm='LZ4: 1 GW-Öl, 1 HLF 10; zuständig: 1 HLF/LF'),
+                  alarm='zuständig: 1 HLF/LF/TLF; LZ6: 1 RW-L, 1 WLF [größere Menge], 1 AB-G [größere Menge]'),
     'TH Wasser': dict(gruppe='Technische Hilfe', name='Wasserschaden',
                       beschreibung='Wasserschaden, Rohrbruch, Unwetter, Überflutung',
-                      alarm='zuständig: 1 HLF/LF/MLF; LZ2: 1 SW 2000, 1 MTW; '
-                            'LZ2: 1 AB-Schlauch [größere Lage], 1 WLF [größere Lage]'),
+                      alarm='zuständig: 1 HLF/LF/TLF, 1 MTF; LZ4: 1 SW 2000 [größere Lage]; '
+                            'LZ5: 1 GW-L2 [größere Lage], 1 NEA 200 [Stromausfall]'),
     'TH Sturm': dict(gruppe='Technische Hilfe', name='Sturm / Unwetter',
-                beschreibung='Unwetterlage, viele Einsatzstellen',
+                     beschreibung='Unwetterlage, viele Einsatzstellen',
                      hinweis='Alle LZ jeweils im eigenen Bereich', meldungen=(PRESSE,),
-                     alarm='alle LZ: 1 HLF/LF/MLF; FTZ: 1 ELW 2, 1 KdoW KBM; LZ6: 1 KdoW Lage, 2 MZF Drohne'),
+                     alarm='alle LZ: 1 HLF/LF/TLF; LZ3: 1 ELW 2, 2 KRAD; LZ6: 1 KdoW Drohne, 1 WLF-K; '
+                           'LZ5: 1 NEA 200 [Stromausfall]'),
     'TH Tier': dict(gruppe='Technische Hilfe', name='Tierrettung', beschreibung='Tierrettung',
-                    alarm='LZ1: 1 HLF 20, 1 Anh Tierrettung; LZ4: 1 RW [Großtier]'),
+                    alarm='zuständig: 1 HLF/LF/TLF; LZ1 oder LZ6: 1 RW/RW-L [Großtier]'),
     'TH Bahn': dict(gruppe='Technische Hilfe', name='Unfall an der Schiene', beschreibung='Unfall an der Schiene',
                     orte=('schiene',), meldungen=(*RD_POL, 'Bahnbetreiber'),
-                    alarm='LZ4: 1 HLF 10, 1 RW, 1 AB Schiene, 1 GW HRett; FTZ: 1 ELW 1, 1 ELW 2'),
+                    alarm='zuständig: 1 HLF 20 (LZ6: TLF 16/25); LZ1 oder LZ6: 2 RW/RW-L, 1 ELW 1; LZ3: 1 ELW 2'),
     'TH Drohne': dict(gruppe='Technische Hilfe', name='Drohne',
-                beschreibung='Lageerkundung / Personensuche aus der Luft',
-                      alarm='LZ6: 1 MZF Drohne, 1 KdoW Lage'),
+                      beschreibung='Lageerkundung / Personensuche aus der Luft',
+                      alarm='LZ6: 1 KdoW Drohne; LZ3: 1 KRAD'),
+    'TH Strom': dict(gruppe='Technische Hilfe', name='Notstrom', beschreibung='Stromausfall, Notstromversorgung',
+                     alarm='LZ5: 1 GW-L2, 1 NEA 200, 1 HLF 20'),
     # Gefahrstoffe
     'ABC 1': dict(gruppe='Gefahrstoffe', name='Kleiner Gefahrstoffeinsatz',
                   beschreibung='Kleiner Gefahrgutaustritt, unklare Geruchslage',
-                  alarm='LZ4: 1 GW-G, 1 HLF 10; zuständig: 1 HLF/LF; FTZ: 1 ELW 1'),
+                  alarm='zuständig: 1 HLF/LF/TLF; LZ2: 1 GW-Mess, 1 KdoW; LZ1 oder LZ6: 1 ELW 1'),
     'ABC 2': dict(gruppe='Gefahrstoffe', name='Mittlerer Gefahrgutunfall', beschreibung='Gefahrgut, Personenschaden',
                   basis='ABC 1', meldungen=('Rettungsdienst',),
-                  alarm='LZ4: 1 GW-Öl, 1 RW; LZ2: 1 Tankwagen, 1 AB-Wasser; LZ6: 1 ELW 1; '
-                        'FTZ: 1 ELW 2, 1 AB Dekon P, 1 GW-Nachschub'),
+                  alarm='LZ2: 1 HLF 20, 1 GW-Dekon P, 1 GW-A/S; LZ6: 1 WLF, 1 AB-G; LZ3: 1 ELW 2'),
     'ABC 3': dict(gruppe='Gefahrstoffe', name='Großes Gefahrgut-/CBRN-Ereignis', beschreibung='Großes CBRN-Ereignis',
                   basis='ABC 2', meldungen=(PRESSE, 'Weitere Kräfte aus dem Kreis'),
-                  alarm='FTZ: 1 AB Dekon G, 1 GW-MANV, 1 WLF, 1 KdoW KBM; LZ3: 1 ELW 1, 1 Anh Küche, 1 Anh Kühlung'),
+                  alarm='LZ2: alle; LZ1: 1 GW-L1, 1 WLF, 1 AB-Küche, 1 Anh Kühlung; '
+                        'LZ6: 1 WLF-K, 1 AB-Aufenthalt; LZ5: 1 GW-L2, 1 NEA 200'),
     # MANV und sonstige Lagen
     'MANV 1': dict(gruppe='MANV / Sonstiges', name='MANV bis 10 Betroffene', beschreibung='Massenanfall von Verletzten',
                    meldungen=('Rettungsdienst',),
-                   alarm='zuständig: 1 HLF; FTZ: 1 GW-MANV, 1 ELW 1; LZ6: 1 ELW 1'),
+                   alarm='zuständig: 1 HLF 20 (LZ6: TLF 16/25), 1 MTF; LZ1 oder LZ6: 1 ELW 1'),
     'MANV 2': dict(gruppe='MANV / Sonstiges', name='MANV über 10 Betroffene',
-                beschreibung='Massenanfall von Verletzten',
+                   beschreibung='Massenanfall von Verletzten',
                    basis='MANV 1', meldungen=(PRESSE,),
-                   alarm='FTZ: 1 ELW 2, 1 WLF, 1 KdoW KBM; LZ3: 1 ELW 1, 1 MZF; LZ1: 1 HLF; LZ4: 1 HLF; LZ2: 2 MTW'),
+                   alarm='LZ3: 1 ELW 2, 2 KRAD; LZ1: 1 HLF 20, 1 MTF, 1 GW-L1; LZ2: 1 MTF; '
+                         'LZ6: 1 WLF-K, 1 AB-Aufenthalt'),
     'Verpflegung': dict(gruppe='MANV / Sonstiges', name='Verpflegung',
-                beschreibung='Einsatzverpflegung bei langen Einsätzen',
-                        alarm='LZ3: 1 Anh Küche, 1 Anh Kühlung, 1 GW-L1, 1 MZF'),
+                        beschreibung='Einsatzverpflegung bei langen Einsätzen',
+                        alarm='LZ1: 1 GW-L1, 1 WLF, 1 AB-Küche, 1 Anh Kühlung; '
+                              'LZ6: 1 WLF-K [bei Bedarf], 1 AB-Aufenthalt [bei Bedarf]'),
     'Nachschub': dict(gruppe='MANV / Sonstiges', name='Nachschub / Logistik',
                       beschreibung='Material-, Wechsellader- und Atemschutznachschub',
-                      alarm='FTZ: 1 GW-Nachschub, 1 WLF, 1 AB Telelader; LZ2: 1 WLF [bei Bedarf]'),
+                      alarm='LZ1: 1 GW-L2; LZ6: 1 WLF-K, 1 AB-Mulde; LZ2: 1 GW-A/S; '
+                            'LZ5: 1 GW-L2 [bei Bedarf], 1 NEA 200 [Stromausfall]'),
     'Führung': dict(gruppe='MANV / Sonstiges', name='Führung / Lage', beschreibung='Führungsstelle, Lagedarstellung',
-                    alarm='FTZ: 1 ELW 2, 1 KdoW KBM; LZ6: 1 KdoW Lage, 1 ELW 1, 1 MZF Drohne'),
+                    alarm='LZ3: 1 ELW 2, 1 KdoW, 2 KRAD; LZ6: 1 KdoW Drohne; LZ1 oder LZ6: 1 ELW 1'),
 }
 
 # Stufen je Familie; „ab B 2“ heißt: B 2 und alle höheren Stufen derselben Familie.
@@ -174,10 +175,9 @@ FAMILIEN = (
 # Besondere Regelungen (Abschnitt 8): (Name, ab Stichworten, Einheit, Typen, Anzahl). Sie gelten mindestens –
 # stehen die Fahrzeuge schon in der Alarmierung, ändert sich nichts.
 BESONDERE = (
-    ('Wasserversorgung', ('B 2',), 'LZ2', 'TSF-W/MLF/SW 2000/Tankwagen', 1),
-    ('Führungsdienst', ('B 2 Y', 'TH Y', 'VEG 2', 'ABC 2'), 'FTZ', 'ELW 1', 1),
-    ('Führungsdienst', ('B 3', 'TH 3'), 'FTZ', 'ELW 2', 1),
-    ('Kreisbrandmeister', ('B 3', 'VEG 3', 'TH 3', 'ABC 3', 'MANV 2'), 'FTZ', 'KdoW KBM', 1),
+    ('Wasserversorgung', ('B 3', 'VEG 2'), 'LZ4', 'SW 2000', 1),
+    ('Führungsdienst', ('B 2 Y', 'TH Y', 'VEG 2', 'ABC 2'), 'LZ1 oder LZ6', 'ELW 1', 1),
+    ('Führungsdienst', ('B 3', 'TH 3', 'VEG 3', 'ABC 3', 'MANV 2'), 'LZ3', 'ELW 2', 1),
 )
 PRESSE_AB = ('B 3', 'VEG 3', 'TH 3', 'ABC 3', 'MANV 2')
 
@@ -227,10 +227,12 @@ def _norm(typ):
 
 
 _GLEICH = {_norm(t): group for group in GLEICHWERTIG for t in group}
+_TYPNAMEN = {_norm(t) for t in _flotte.TYPEN}
+_WLF_NORM = {_norm(t) for t in WLF_TYPEN}
 
 
 def einheit_von(v):
-    """'LZ1', 'FTZ', 'GH3' … aus einem Fahrzeug (game/flotte.py: `einheit`; alte Flotte: `unit` = Zahl)."""
+    """'LZ1', 'LZ6', 'RD' … aus einem Fahrzeug (game/flotte.py: `einheit`; alte Flotte: `unit` = Zahl)."""
     e = v.get('einheit', v.get('unit'))
     if isinstance(e, int):
         return f'LZ{e}'
@@ -247,11 +249,11 @@ def kurz(e):
 
 
 def _typen(text):
-    """'HLF/LF/TLF' → ['HLF 20', 'HLF 10', 'LF 20', …]; 'DLK 23/12' bleibt ein Typ."""
+    """'HLF/LF/TLF' → ['HLF 20', 'LF 20', …]; Typnamen mit Schrägstrich ('DLK 23/12', 'GW-A/S') bleiben ein Typ."""
     text = text.strip()
     if text in TYPGRUPPEN:
         return list(TYPGRUPPEN[text])
-    if '/' not in text or re.fullmatch(r'DLK \d+/\d+', text):
+    if '/' not in text or _norm(text) in _TYPNAMEN:
         return [text]
     return [t for part in text.split('/') for t in _typen(part)]
 
@@ -418,7 +420,7 @@ def passt_zum_ort(stichwort, ort):
     return not need or bool(set(need) & set(ORTE.get(ort, ())))
 
 
-EINHEIT_RE = re.compile(r'zuständig|alle LZ|(?:LZ[1-6]|FTZ)(?: oder (?:LZ[1-6]|FTZ))*')
+EINHEIT_RE = re.compile(r'zuständig|alle LZ|LZ[1-6](?: oder LZ[1-6])*')
 
 
 def bekannte_typen():
@@ -442,7 +444,7 @@ def pruefe_regel(text):
     erlaubt = bekannte_typen()
     for r in regeln_text:
         if not EINHEIT_RE.fullmatch(r['einheit']):
-            raise ValueError(f'Unbekannte Einheit „{r["einheit"]}“ (zuständig, LZ1–LZ6, FTZ, alle LZ, „LZ1 oder LZ3“)')
+            raise ValueError(f'Unbekannte Einheit „{r["einheit"]}“ (zuständig, LZ1–LZ6, alle LZ, „LZ1 oder LZ6“)')
         for typ in r['typen'] + [t for v in r['sonder'].values() for t in v]:
             if _norm(typ) not in erlaubt:
                 raise ValueError(f'Unbekannter Fahrzeugtyp „{typ}“')
@@ -499,7 +501,7 @@ def _slots(stichwort, zust, eigene=()):
             for _ in range(r['anzahl']):
                 slots.append({'einheiten': einheiten, 'typen': typen, 'norm': [_norm(t) for t in typen],
                               'optional': r['optional'], 'bedingung': r['bedingung'], 'quelle': r['quelle'],
-                              'zustaendig': r['einheit'] == 'zuständig',
+                              'zustaendig': r['einheit'] == 'zuständig', 'naechste': len(einheiten) > 1,
                               'regel': f'{label}: {"/".join(typen) if len(typen) < 4 else r["typ_text"]}'})
     # Erst feste Typen, dann Gruppen; Pflicht vor optional. sorted() ist stabil: sonst Reihenfolge der AAO.
     slots.sort(key=lambda s: (s['optional'], len(s['typen']) > 1))
@@ -596,9 +598,11 @@ def vorschlag(stichwort, fahrzeuge, *, ort=None, pos=None, frei=lambda v: True, 
                 continue
             e = einheit_von(v)
             entfernung = _dist(v['base'], target) if v.get('base') and target else 0
-            kandidaten.append(((rg, heim.index(e) if e in heim else 9, not (bevorzugt and bevorzugt(v)), e != nachbar,
-                                entfernung, slot['norm'].index(_norm(typ_von(v))) if _norm(typ_von(v)) in
-                                slot['norm'] else 9, v['id']), v))
+            # „LZ1 oder LZ6“: zuständiger LZ, dann Nachbar-LZ, dann das nächste; sonst die Reihenfolge der Regel.
+            heim_rang = ((e != zust) if slot.get('naechste') else heim.index(e)) if e in heim else 9
+            t = _norm(typ_von(v))
+            kandidaten.append(((rg, heim_rang, not (bevorzugt and bevorzugt(v)), e != nachbar, entfernung,
+                                slot['norm'].index(t) if t in slot['norm'] else 9, v['id']), v))
         eigene = [x for x in fahrzeuge if einheit_von(x) in heim and _norm(typ_von(x)) in slot['norm']]
         if not eigene:
             grund = 'nicht vorhanden'
@@ -647,9 +651,10 @@ def vorschlag(stichwort, fahrzeuge, *, ort=None, pos=None, frei=lambda v: True, 
     pflicht = [x for x in ergebnis if not x['optional']]
     for einheit in sorted({x['einheit'] for x in pflicht}):
         abs_ = sum(1 for x in pflicht if x['einheit'] == einheit and _norm(x['typ']).startswith('ab'))
-        wlfs = sum(1 for x in pflicht if x['einheit'] == einheit and _norm(x['typ']) == _norm(WLF))
+        wlfs = sum(1 for x in pflicht if x['einheit'] == einheit and _norm(x['typ']) in _WLF_NORM)
         for _ in range(abs_ - wlfs):
-            slot = {'einheiten': [einheit, 'FTZ'], 'typen': [WLF], 'norm': [_norm(WLF)], 'optional': False,
+            slot = {'einheiten': list(dict.fromkeys([einheit, _flotte.AB_POOL])), 'typen': list(WLF_TYPEN),
+                    'norm': sorted(_WLF_NORM, key=len), 'optional': False,
                     'bedingung': '', 'zustaendig': False, 'regel': f'{kurz(einheit)}: WLF für Abrollbehälter'}
             v, hinweis = waehle(slot)
             if v:

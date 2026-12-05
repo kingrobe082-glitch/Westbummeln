@@ -9,19 +9,18 @@ from game import engine, flotte, persistence, rooms, strassen
 
 NOW = 1_000_000.0
 
-# Wachübersicht / AAO Abschnitt 2 (Stand 10.11.2026), GH1–GH5 je ein LF 10 (Entscheidung Lars).
-PDF = {
-    'LZ1': {'HLF 20': 2, 'TLF 3000': 1, 'LF 20': 1, 'DLK 23/12': 2, 'MTW': 2, 'Anh Tierrettung': 1},
-    'LZ2': {'MLF': 2, 'TSF-W': 2, 'WLF': 2, 'Tankwagen': 1, 'SW 2000': 2, 'MTW': 4, 'AB-Schlauch': 1,
-            'AB-Wasser': 1},
-    'LZ3': {'HLF 20': 1, 'DLK 23/12': 1, 'ELW 1': 1, 'GW-L1': 1, 'MZF': 2, 'Anh Küche': 1, 'Anh Kühlung': 1},
-    'LZ4': {'HLF 10': 2, 'RW': 2, 'GW-Öl': 1, 'WLF': 1, 'AB-Schiene': 1, 'GW HRett': 1, 'GW-G': 1},
-    'LZ5': {'TLF 3000': 2, 'TLF 4000': 1, 'GTLF': 1, 'ATV': 2, 'KdoW Wald': 1, 'WLF': 1, 'LF 20 Wald': 1,
-            'AB-Wald': 1, 'AB-Schlauch': 1, 'Anh Radlader': 1, 'Anh ATV Trans': 1},
-    'LZ6': {'HLF 20': 1, 'RW': 1, 'MTW': 2, 'MZF Drohne': 2, 'ELW 1': 1, 'KdoW Lage': 1},
-    'FTZ': {'KdoW KBM': 1, 'ELW 1': 2, 'ELW 2': 1, 'GW-Nachschub': 1, 'GW-MANV': 1, 'WLF': 2, 'AB-Dekon P': 1,
-            'AB-Dekon G': 1, 'AB-Telelader': 1},
-    **{f'GH{n}': {'LF 10': 1} for n in range(1, 6)},
+# Fahrzeugliste der FF Westbummeln (Stand 05.12.2026): sechs Löschzüge, FTZ und Gerätehäuser aufgelöst.
+_GRUND = {'HLF 20': 1, 'LF 20': 1, 'KdoW': 1, 'MTF': 1}
+LISTE = {
+    'LZ1': {**_GRUND, 'FwAnh': 1, 'DLK 23/12': 1, 'ELW 1': 1, 'RW': 1, 'GW-L1': 1, 'GW-L2': 1, 'WLF': 1,
+            'AB-Küche': 1, 'Anh Kühlung': 1},
+    'LZ2': {**_GRUND, 'FwAnh': 1, 'DLK 18/12': 1, 'GW-Dekon P': 1, 'GW-Dekon G': 1, 'GW-Mess': 1, 'GW-A/S': 1},
+    'LZ3': {**_GRUND, 'FwAnh': 1, 'ELW 2': 1, 'KRAD': 2},
+    'LZ4': {**_GRUND, 'FwAnh': 1, 'SW 2000': 1, 'TLF-W': 2, 'LF 20 KatS': 1},
+    'LZ5': {**_GRUND, 'FwAnh E-Mobil': 1, 'GW-L2': 1, 'NEA 200': 1},
+    'LZ6': {'TLF 16/25': 1, 'TSF': 1, 'KdoW Drohne': 1, 'MTF': 1, 'FwAnh': 1, 'ELW 1': 1, 'DLK 12/9-LF': 1,
+            'RW-L': 1, 'WLF-K': 1, 'WLF': 1, 'AB-Wasser': 1, 'AB-Rüst': 1, 'AB-G': 1, 'AB-Mulde': 1,
+            'AB-Aufenthalt': 1},
 }
 
 
@@ -55,21 +54,21 @@ def incident(r, ls, title='B3 · Großbrand', address='Marktplatz'):
 
 # ------------------------------------------------------------------ Bestand und Rufnamen
 
-def test_bestand_je_einheit_wie_im_pdf():
-    for einheit, bestand in PDF.items():
+def test_bestand_je_einheit_wie_in_der_liste():
+    for einheit, bestand in LISTE.items():
         assert Counter(f['typ'] for f in flotte.fahrzeuge_der_einheit(einheit)) == bestand, einheit
-    assert len(flotte.FAHRZEUGE) == sum(sum(b.values()) for b in PDF.values()) == 78
-    assert set(flotte.EINHEITEN) == set(PDF)
+    assert len(flotte.FAHRZEUGE) == sum(sum(b.values()) for b in LISTE.values()) == 62
+    assert set(flotte.EINHEITEN) == set(LISTE)
+    assert flotte.AB_POOL == 'LZ6'
 
 
-def test_einheiten_laut_wachuebersicht():
+def test_einheiten_laut_liste():
     e = flotte.EINHEITEN
-    assert [e[k]['name'] for k in ('LZ1', 'LZ2', 'LZ3', 'LZ4', 'LZ5', 'LZ6', 'FTZ')] == [
-        'LZ 1 Mitte', 'LZ 2 Altstadt', 'LZ 3 Süd', 'LZ 4 Nord', 'LZ 5 West', 'LZ 6 Ost', 'FTZ Westbummeln']
+    assert [e[f'LZ{n}']['name'] for n in range(1, 7)] == [
+        'LZ 1 Stadtmitte', 'LZ 2 Altstadt', 'LZ 3 Süd', 'LZ 4 Nord', 'LZ 5 West', 'LZ 6 Ost']
     assert [e[f'LZ{n}']['fachgebiet'] for n in range(1, 7)] == [
-        'Brandschutz', 'Wasserversorgung', 'Verpflegung', 'Technische Hilfeleistung', 'Vegetation', 'Lagedienst']
-    assert e['FTZ']['standort_nr'] == 7
-    assert e['FTZ']['pos'] == e['LZ2']['pos']  # FTZ steht bei LZ 2 Altstadt
+        'Logistik / Verpflegung', 'Dekon / Messen', 'Führung', 'Vegetation', 'Notstrom', 'Wechsellader']
+    assert [e[f'LZ{n}']['standort_nr'] for n in range(1, 7)] == [1, 2, 3, 4, 5, 6]
 
 
 def test_rufnamen_nach_schema_und_eindeutig():
@@ -86,25 +85,30 @@ def test_rufnamen_nach_schema_und_eindeutig():
 
 def test_rufnamen_wie_im_funkrufnamen_verzeichnis():
     ruf = {f['id']: f['rufname'] for f in flotte.FAHRZEUGE}
-    assert ruf['LZ1-HLF20-2'] == 'Florian Westbummeln 1 HLF 20-2'
+    assert ruf['LZ1-HLF20-1'] == 'Florian Westbummeln 1 HLF 20-1'
     assert ruf['LZ1-DLK2312-1'] == 'Florian Westbummeln 1 DLK-1'
-    assert ruf['LZ2-MTW-4'] == 'Florian Westbummeln 2 MTW-4'
-    assert ruf['LZ4-GW-Oel-1'] == 'Florian Westbummeln 4 GW-Öl-1'
-    assert ruf['LZ5-LF20Wald-1'] == 'Florian Westbummeln 5 LF 20-1'
-    assert ruf['LZ5-KdoWWald-1'] == 'Florian Westbummeln 5 KdoW-1'
-    assert ruf['LZ6-MZFDrohne-2'] == 'Florian Westbummeln 6 MZF-2'
-    assert ruf['FTZ-KdoWKBM-1'] == 'Florian Westbummeln 7 KdoW-1'
-    assert ruf['FTZ-ELW1-2'] == 'Florian Westbummeln 7 ELW 1-2'
-    assert ruf['LZ2-AB-Schlauch-1'] == 'Florian Westbummeln 2 AB-Schlauch-1'
+    assert ruf['LZ2-DLK1812-1'] == 'Florian Westbummeln 2 DLK-1'
+    assert ruf['LZ6-DLK129-LF-1'] == 'Florian Westbummeln 6 DLK-1'
+    assert ruf['LZ2-GW-AS-1'] == 'Florian Westbummeln 2 GW-A/S-1'
+    assert ruf['LZ3-KRAD-2'] == 'Florian Westbummeln 3 KRAD-2'
+    assert ruf['LZ4-LF20KatS-1'] == 'Florian Westbummeln 4 LF 20 KatS-1'
+    assert ruf['LZ5-FwAnhE-Mobil-1'] == 'Florian Westbummeln 5 FwAnh-1'
+    assert ruf['LZ5-NEA200-1'] == 'Florian Westbummeln 5 NEA200-1'
+    assert ruf['LZ6-TLF1625-1'] == 'Florian Westbummeln 6 TLF-1'
+    assert ruf['LZ6-KdoWDrohne-1'] == 'Florian Westbummeln 6 KdoW-1'
+    assert ruf['LZ6-AB-Ruest-1'] == 'Florian Westbummeln 6 AB-Rüst-1'
 
 
 def test_hilfsfunktionen():
-    assert {f['id'] for f in flotte.mit_faehigkeit('hubrettung')} == {'LZ1-DLK2312-1', 'LZ1-DLK2312-2',
-                                                                      'LZ3-DLK2312-1'}
-    assert [f['id'] for f in flotte.mit_faehigkeit('drohne', 'LZ6')] == ['LZ6-MZFDrohne-1', 'LZ6-MZFDrohne-2']
-    assert flotte.zugfahrzeug_fuer('LZ1-AnhTierrettung-1')['id'] == 'LZ1-HLF20-1'
-    assert flotte.zugfahrzeug_fuer('LZ4-AB-Schiene-1', frei=lambda vid: vid != 'LZ4-WLF-1')['id'] == 'FTZ-WLF-1'
-    assert flotte.zugfahrzeug_fuer('LZ3-AnhKueche-1', frei=lambda vid: False) is None
+    assert {f['id'] for f in flotte.mit_faehigkeit('hubrettung')} == {'LZ1-DLK2312-1', 'LZ2-DLK1812-1',
+                                                                      'LZ6-DLK129-LF-1'}
+    assert [f['id'] for f in flotte.mit_faehigkeit('drohne', 'LZ6')] == ['LZ6-KdoWDrohne-1']
+    assert flotte.zugfahrzeug_fuer('LZ1-AnhKuehlung-1')['id'] == 'LZ1-GW-L1-1'
+    assert flotte.zugfahrzeug_fuer('LZ1-AB-Kueche-1')['id'] == 'LZ1-WLF-1'
+    assert flotte.zugfahrzeug_fuer('LZ1-AB-Kueche-1', frei=lambda vid: vid != 'LZ1-WLF-1')['id'] == 'LZ6-WLF-1'
+    assert flotte.zugfahrzeug_fuer('LZ6-AB-Ruest-1', frei=lambda vid: vid != 'LZ6-WLF-1')['id'] == 'LZ6-WLF-K-1'
+    assert flotte.zugfahrzeug_fuer('LZ5-NEA200-1')['id'] == 'LZ5-GW-L2-1'
+    assert flotte.zugfahrzeug_fuer('LZ5-NEA200-1', frei=lambda vid: False) is None
     assert flotte.zugfahrzeug_fuer('LZ1-HLF20-1') is None  # Kfz brauchen keins
     for f in flotte.FAHRZEUGE:
         if flotte.kategorie(f['id']) != flotte.KFZ:
@@ -135,14 +139,14 @@ def test_gf_uebernimmt_jedes_kfz_aber_keinen_anhaenger(room):
 
 def test_abrollbehaelter_faehrt_mit_wlf_als_gespann(room):
     ls, gf = leitstelle(room)
-    act(room, gf, 2, 'claim', vehicle='LZ2-WLF-2')
+    act(room, gf, 2, 'claim', vehicle='LZ6-WLF-K-1')
     inc = incident(room, ls)
-    act(room, ls, 1, 'dispatch', incident=inc['id'], vehicle='LZ2-AB-Wasser-1')
-    ab, wlf = room['vehicles']['LZ2-AB-Wasser-1'], room['vehicles']['LZ2-WLF-2']
-    # Das Spielerfahrzeug wird bevorzugt, obwohl LZ2-WLF-1 auch frei wäre.
-    assert inc['assigned'] == ['LZ2-WLF-2', 'LZ2-AB-Wasser-1']
+    act(room, ls, 1, 'dispatch', incident=inc['id'], vehicle='LZ6-AB-Wasser-1')
+    ab, wlf = room['vehicles']['LZ6-AB-Wasser-1'], room['vehicles']['LZ6-WLF-K-1']
+    # Das Spielerfahrzeug wird bevorzugt, obwohl LZ6-WLF-1 auch frei wäre.
+    assert inc['assigned'] == ['LZ6-WLF-K-1', 'LZ6-AB-Wasser-1']
     assert wlf['towing'] == ab['id'] and ab['towed_by'] == wlf['id']
-    assert room['radio'][-1]['message'].startswith('Alarm Florian Westbummeln 2 WLF-2 mit Florian Westbummeln 2 '
+    assert room['radio'][-1]['message'].startswith('Alarm Florian Westbummeln 6 WLF-K-1 mit Florian Westbummeln 6 '
                                                    'AB-Wasser-1')
     # Spieler-WLF wartet auf Status 3 – der AB rückt nicht allein mit KI-Besatzung aus.
     engine.update(room, NOW + 5)
@@ -170,11 +174,11 @@ def test_abrollbehaelter_faehrt_mit_wlf_als_gespann(room):
 
 def test_einsatz_beendet_bevor_spieler_ausrueckt_loest_gespann(room):
     ls, gf = leitstelle(room)
-    act(room, gf, 2, 'claim', vehicle='LZ1-HLF20-2')
+    act(room, gf, 2, 'claim', vehicle='LZ1-GW-L1-1')
     inc = incident(room, ls)
-    act(room, ls, 1, 'dispatch', incident=inc['id'], vehicle='LZ1-AnhTierrettung-1')
+    act(room, ls, 1, 'dispatch', incident=inc['id'], vehicle='LZ1-AnhKuehlung-1')
     act(room, ls, 1, 'close', incident=inc['id'])
-    hlf, anh = room['vehicles']['LZ1-HLF20-2'], room['vehicles']['LZ1-AnhTierrettung-1']
+    hlf, anh = room['vehicles']['LZ1-GW-L1-1'], room['vehicles']['LZ1-AnhKuehlung-1']
     assert hlf['towing'] is None and anh['towed_by'] is None
     assert hlf['incident'] is None and anh['incident'] is None and engine._free(anh)
 
@@ -182,27 +186,27 @@ def test_einsatz_beendet_bevor_spieler_ausrueckt_loest_gespann(room):
 def test_ohne_freies_zugfahrzeug_kein_alarm(room):
     ls, gf = leitstelle(room)
     inc = incident(room, ls)
-    for wlf in ('LZ4-WLF-1', 'FTZ-WLF-1', 'FTZ-WLF-2'):
+    for wlf in ('LZ1-WLF-1', 'LZ6-WLF-1', 'LZ6-WLF-K-1'):
         room['vehicles'][wlf]['status'] = 6
     with pytest.raises(ValueError, match='Kein freies Zugfahrzeug'):
-        act(room, ls, 1, 'dispatch', incident=inc['id'], vehicle='LZ4-AB-Schiene-1')
-    assert inc['assigned'] == [] and room['vehicles']['LZ4-AB-Schiene-1']['phase'] == 'wache'
+        act(room, ls, 1, 'dispatch', incident=inc['id'], vehicle='LZ1-AB-Kueche-1')
+    assert inc['assigned'] == [] and room['vehicles']['LZ1-AB-Kueche-1']['phase'] == 'wache'
 
 
-def test_abrollbehaelter_mit_wlf_vom_ftz(room):
-    """Ist der WLF des eigenen LZ weg, holt ein WLF des FTZ den AB an dessen Wache ab und bringt ihn zurück."""
+def test_abrollbehaelter_mit_wlf_von_lz6(room):
+    """Ist der WLF des eigenen LZ weg, holt ein WLF von LZ 6 den AB an dessen Wache ab und bringt ihn zurück."""
     ls, gf = leitstelle(room)
     inc = incident(room, ls, address='Werkstraße')
-    room['vehicles']['LZ4-WLF-1']['status'] = 6
-    act(room, ls, 1, 'dispatch', incident=inc['id'], vehicle='LZ4-AB-Schiene-1')
-    ab, wlf = room['vehicles']['LZ4-AB-Schiene-1'], room['vehicles']['FTZ-WLF-1']
+    room['vehicles']['LZ1-WLF-1']['status'] = 6
+    act(room, ls, 1, 'dispatch', incident=inc['id'], vehicle='LZ1-AB-Kueche-1')
+    ab, wlf = room['vehicles']['LZ1-AB-Kueche-1'], room['vehicles']['LZ6-WLF-1']
     assert wlf['towing'] == ab['id']
-    lz4 = list(engine.BASE['LZ4'])
-    assert wlf['phase_route'][0] == list(engine.BASE['FTZ']) and lz4 in wlf['phase_route']
+    lz1 = list(engine.BASE['LZ1'])
+    assert wlf['phase_route'][0] == list(engine.BASE['LZ6']) and lz1 in wlf['phase_route']
     engine.update(room, wlf['phase_until'])
     act(room, ls, 1, 'close', now=wlf['phase_until'], incident=inc['id'])
-    # Rückfahrt: der AB fährt zur LZ-4-Wache, der WLF über LZ 4 zurück zum FTZ.
-    assert ab['phase_route'][-1] == lz4 and wlf['phase_route'][-1] == list(engine.BASE['FTZ'])
+    # Rückfahrt: der AB fährt zur LZ-1-Wache, der WLF über LZ 1 zurück zu LZ 6.
+    assert ab['phase_route'][-1] == lz1 and wlf['phase_route'][-1] == list(engine.BASE['LZ6'])
     assert ab['phase_until'] < wlf['phase_until']
     engine.update(room, ab['phase_until'])
     assert ab['phase'] == 'wache' and wlf['phase'] == 'rueckfahrt' and wlf['towing'] is None
@@ -213,16 +217,16 @@ def test_abrollbehaelter_mit_wlf_vom_ftz(room):
 def test_zugfahrzeug_waehlbar(room):
     ls, gf = leitstelle(room)
     inc = incident(room, ls)
-    with pytest.raises(ValueError, match='nur mit HLF 20'):
-        act(room, ls, 1, 'dispatch', incident=inc['id'], vehicle='LZ1-AnhTierrettung-1', zug='LZ1-MTW-1')
-    act(room, ls, 1, 'dispatch', incident=inc['id'], vehicle='LZ1-AnhTierrettung-1', zug='LZ1-HLF20-2')
-    assert room['vehicles']['LZ1-HLF20-2']['towing'] == 'LZ1-AnhTierrettung-1'
+    with pytest.raises(ValueError, match='nur mit GW-L1 oder GW-L2 oder MTF'):
+        act(room, ls, 1, 'dispatch', incident=inc['id'], vehicle='LZ1-AnhKuehlung-1', zug='LZ1-KdoW-1')
+    act(room, ls, 1, 'dispatch', incident=inc['id'], vehicle='LZ1-AnhKuehlung-1', zug='LZ1-MTF-1')
+    assert room['vehicles']['LZ1-MTF-1']['towing'] == 'LZ1-AnhKuehlung-1'
 
 
 def test_anhaenger_zaehlen_nicht_als_fahrzeug_laut_stichwort(room):
     ls, gf = leitstelle(room)
     inc = incident(room, ls, title='TH · P Tür (Person hinter Tür)')  # Bedarf 2: Löschfahrzeug + RTW
-    act(room, ls, 1, 'dispatch', incident=inc['id'], vehicle='LZ3-AnhKueche-1')
+    act(room, ls, 1, 'dispatch', incident=inc['id'], vehicle='LZ1-AnhKuehlung-1')
     assert engine.ai_crew_block(room, inc) == ''  # nur das Zugfahrzeug zählt, der Anhänger nicht
     act(room, ls, 1, 'dispatch', incident=inc['id'], vehicle='LZ1-HLF20-1')
     assert engine.ai_crew_block(room, inc).startswith('Bedarf gedeckt')
@@ -294,13 +298,13 @@ def speichern_laden(r, now=NOW):
 def test_alter_raum_wird_auf_neue_flotte_umgestellt(caplog):
     r = speichern_laden(alter_raum())
     assert list(r['vehicles']) == [f['id'] for f in engine.FLEET]
-    v = r['vehicles']['LZ5-LF20Wald-1']  # alte Wache 1 = heute LZ 5 West, gleiche Position
+    v = r['vehicles']['LZ5-HLF20-1']  # alte Wache 1 = heute LZ 5 West, gleiche Position
     assert v['owner'] == 'spieler-ben' and v['phase'] == 'anfahrt' and v['incident'] == 'abc'
-    assert v['call'] == 'Florian Westbummeln 5 LF 20-1' and v['unit'] == 'LZ5' and v['kategorie'] == 'kfz'
-    assert r['players']['spieler-ben']['vehicle'] == 'LZ5-LF20Wald-1'
+    assert v['call'] == 'Florian Westbummeln 5 HLF 20-1' and v['unit'] == 'LZ5' and v['kategorie'] == 'kfz'
+    assert r['players']['spieler-ben']['vehicle'] == 'LZ5-HLF20-1'
     inc = r['incidents'][0]
-    assert inc['assigned'] == ['LZ5-LF20Wald-1']  # unbekanntes Fahrzeug fällt weg
-    assert inc['sections']['Hauptabschnitt']['vehicles'] == ['LZ5-LF20Wald-1']
+    assert inc['assigned'] == ['LZ5-HLF20-1']  # unbekanntes Fahrzeug fällt weg
+    assert inc['sections']['Hauptabschnitt']['vehicles'] == ['LZ5-HLF20-1']
     assert r['fleet_rev'] == 1
     assert 'Flotte umgestellt' in caplog.text and 'WB-9-Drehleiter' in caplog.text
     # Das Spiel läuft weiter: Ankunft, Rückfahrt zur neuen Wache. Die KI-Leitstelle pausiert, sonst
@@ -326,7 +330,7 @@ def test_kaputte_fahrzeuge_ergeben_frische_flotte(caplog):
     r = alter_raum()
     r['vehicles'] = ['kein', 'dict']
     r = speichern_laden(r)
-    assert len(r['vehicles']) == 82 and all(v['phase'] == 'wache' for v in r['vehicles'].values())
+    assert len(r['vehicles']) == 66 and all(v['phase'] == 'wache' for v in r['vehicles'].values())
     assert r['players']['spieler-ben']['vehicle'] is None and r['players']['spieler-ben']['role'] == 'none'
     assert r['incidents'][0]['assigned'] == []
     assert 'frische Flotte' in caplog.text
@@ -342,18 +346,37 @@ def test_alter_raum_ueber_die_datei(settings, tmp_path, monkeypatch):
     path.write_text(json.dumps({'version': persistence.VERSION, 'saved_at': NOW, 'rooms': {'ALT': r},
                                 'closed': {}}), encoding='utf-8')
     assert persistence.load(NOW) == 1
-    assert rooms.rooms['ALT']['players']['spieler-ben']['vehicle'] == 'LZ5-LF20Wald-1'
+    assert rooms.rooms['ALT']['players']['spieler-ben']['vehicle'] == 'LZ5-HLF20-1'
 
 
 # ------------------------------------------------------------------ Rollen aus dem Einsatzkatalog (#53/#54)
 
 def test_rollen_der_flotte():
     rolle = {k: t['rolle'] for k, t in flotte.TYPEN.items()}
-    assert {k for k, r in rolle.items() if r == 'fw'} == {'HLF 20', 'HLF 10', 'LF 20', 'LF 20 Wald', 'LF 10', 'MLF',
-                                                          'TSF-W'}
-    assert rolle['DLK 23/12'] == 'dlk' and rolle['ELW 1'] == rolle['ELW 2'] == 'elw'
+    assert {k for k, r in rolle.items() if r == 'fw'} == {'HLF 20', 'LF 20', 'LF 20 KatS', 'TLF 16/25', 'TSF'}
+    assert rolle['DLK 23/12'] == rolle['DLK 18/12'] == rolle['DLK 12/9-LF'] == 'dlk'
+    assert rolle['ELW 1'] == rolle['ELW 2'] == 'elw'
     assert rolle['RTW'] == 'rtw' and rolle['NEF'] == 'nef'
-    assert rolle['KdoW KBM'] == rolle['TLF 3000'] == rolle['AB-Schlauch'] == 'kdow'  # KI alarmiert sie nicht
+    assert rolle['KdoW'] == rolle['TLF-W'] == rolle['AB-Wasser'] == 'kdow'  # KI alarmiert sie nicht von selbst
+
+
+def test_raum_mit_flotte_bis_12_2026_wird_umgestellt():
+    """Räume mit FTZ und Gerätehäusern: Nachfolger in derselben Einheit übernehmen Besatzung und Einsatz."""
+    r = engine.new_room('FTZ')
+    vorlage = r['vehicles']['LZ2-HLF20-1']
+    alt = {}
+    for vid, kind, unit in (('LZ2-MLF-1', 'MLF', 'LZ2'), ('LZ6-KdoWLage-1', 'KdoW Lage', 'LZ6'),
+                            ('FTZ-ELW1-1', 'ELW 1', 'FTZ'), ('GH3-LF10-1', 'LF 10', 'GH3')):
+        alt[vid] = {**vorlage, 'id': vid, 'kind': kind, 'unit': unit}
+    r['vehicles'] = alt
+    r['players']['p1'] = {'id': 'p1', 'account': 2, 'name': 'Ben', 'vehicle': 'LZ2-MLF-1', 'role': 'gf', 'last': NOW}
+    alt['LZ2-MLF-1']['owner'] = 'p1'
+    renamed, removed, added = engine.sync_fleet(r)
+    assert sorted(renamed) == ['LZ2-MLF-1', 'LZ6-KdoWLage-1']
+    assert sorted(removed) == ['FTZ-ELW1-1', 'GH3-LF10-1']
+    assert r['players']['p1']['vehicle'] == 'LZ2-HLF20-1' and r['vehicles']['LZ2-HLF20-1']['owner'] == 'p1'
+    assert r['vehicles']['LZ2-HLF20-1']['kind'] == 'HLF 20'
+    assert list(r['vehicles']) == [f['id'] for f in engine.FLEET]
 
 
 def test_ki_schickt_drehleiter_und_rettungsdienst_der_flotte(room):
@@ -364,9 +387,9 @@ def test_ki_schickt_drehleiter_und_rettungsdienst_der_flotte(room):
     for t in range(0, 60, 4):
         engine.run_ai(room, NOW + t)
     roles = [engine.rolle(room['vehicles'][vid]) for vid in inc['assigned']]
-    # Allein ohne eigenes Fahrzeug alarmiert die KI nach AAO B 2 (game/aao.py): zuständiger LZ 1 mit
-    # HLF/LF und MTW, LZ 1 HLF 20 + DLK, LZ 2 MLF/TSF-W zur Wasserversorgung, FTZ ELW 1; dazu der RTW der Einsatzart.
-    assert roles.count('fw') == 3 and roles.count('dlk') == 1 and roles.count('rtw') == 1
-    assert roles.count('elw') == 1
+    # Allein ohne eigenes Fahrzeug alarmiert die KI nach AAO B 2 (game/aao.py): zuständiger LZ 1 mit HLF 20,
+    # LF 20 und KdoW, dazu seine DLK 23/12 und seinen ELW 1; dazu der RTW der Einsatzart.
+    assert roles.count('fw') == 2 and roles.count('dlk') == 1 and roles.count('rtw') == 1
+    assert roles.count('elw') == 1 and roles.count('kdow') == 1
     dlk = next(vid for vid in inc['assigned'] if engine.rolle(room['vehicles'][vid]) == 'dlk')
     assert dlk.startswith('LZ1-DLK2312')
