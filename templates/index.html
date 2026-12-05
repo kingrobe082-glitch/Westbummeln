@@ -8,11 +8,13 @@
     <div class="authTabs">
       <button type="button" id="tabLogin" class="active">Anmelden</button>
       <button type="button" id="tabRegister">Neues Konto</button>
+      <button type="button" id="tabReset" class="hidden">Passwort vergessen</button>
     </div>
     <div class="authFields">
       <label><span id="nameLabel">Benutzername oder E-Mail</span><input id="accountName" autocomplete="username" maxlength="254"></label>
-      <label><span>Passwort</span><input id="accountPassword" type="password" autocomplete="current-password" maxlength="128"></label>
+      <label id="passwordField"><span id="passwordLabel">Passwort</span><input id="accountPassword" type="password" autocomplete="current-password" maxlength="128"></label>
       <button type="submit" id="accountSubmit">Anmelden</button>
+      <p id="resetHint" class="small formHint hidden">Wir schicken einen Link zum Zurücksetzen an die E-Mail-Adresse, die in deinem Konto hinterlegt ist. Ohne hinterlegte E-Mail-Adresse geht das nicht – dann hilft dir ein Admin.</p>
       <p id="registerHint" class="small formHint hidden">Mit der Registrierung speichern wir deinen Benutzernamen und einen Hash deines Passworts. Eine E-Mail-Adresse brauchst du nicht. Mehr dazu in den <a href="/datenschutz">Datenschutzhinweisen</a>.</p>
     </div>
   </form>
@@ -29,6 +31,12 @@
       <label><span>Neues Passwort (mindestens 8 Zeichen)</span><input id="newPassword" type="password" autocomplete="new-password" maxlength="128"></label>
       <button type="submit" id="passwordSubmit">Passwort ändern</button>
       <p class="small">Danach sind alle anderen Geräte abgemeldet.</p>
+    </form>
+    <form id="emailForm" class="authFields hidden" novalidate>
+      <p class="small" id="emailState"></p>
+      <label><span>E-Mail-Adresse für „Passwort vergessen“</span><input id="emailInput" type="email" autocomplete="email" maxlength="254" placeholder="name@example.com"></label>
+      <label id="emailPasswordField"><span>Passwort zur Bestätigung</span><input id="emailPassword" type="password" autocomplete="current-password" maxlength="128"></label>
+      <div class="row"><button type="submit" id="emailSubmit">Bestätigungslink schicken</button><button type="button" id="emailRemove" class="hidden">E-Mail entfernen</button></div>
     </form>
     <button id="logoutAll" type="button">Auf allen Geräten abmelden</button>
   </details>

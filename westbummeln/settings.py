@@ -161,6 +161,7 @@ TRUSTED_PROXY_COUNT = int(os.environ.get('TRUSTED_PROXY_COUNT', '1' if SECURE_CO
 RATE_LIMITS = {
     'login': os.environ.get('RATE_LIMIT_LOGIN', '10/m'),
     'register': os.environ.get('RATE_LIMIT_REGISTER', '5/h'),
+    'mail': os.environ.get('RATE_LIMIT_MAIL', '5/h'),  # Passwort vergessen, E-Mail bestätigen
     'discord': os.environ.get('RATE_LIMIT_DISCORD', '10/m'),
     'api': os.environ.get('RATE_LIMIT_API', '240/m'),
     'export': os.environ.get('RATE_LIMIT_EXPORT', '10/h'),
@@ -223,6 +224,23 @@ STORAGES = {
         else 'whitenoise.storage.CompressedManifestStaticFilesStorage',
     },
 }
+
+# E-Mail (nur „Passwort vergessen“ und E-Mail bestätigen, accounts/email_reset.py). Ohne EMAIL_HOST ist der
+# Versand aus; lokal mit DEBUG landen die Mails in der Konsole.
+EMAIL_HOST = os.environ.get('EMAIL_HOST', '').strip()
+EMAIL_PORT = int(os.environ.get('EMAIL_PORT', '587'))
+EMAIL_HOST_USER = os.environ.get('EMAIL_HOST_USER', '').strip()
+EMAIL_HOST_PASSWORD = os.environ.get('EMAIL_HOST_PASSWORD', '')
+EMAIL_USE_SSL = os.environ.get('EMAIL_USE_SSL', '0') == '1'  # Port 465
+EMAIL_USE_TLS = not EMAIL_USE_SSL and os.environ.get('EMAIL_USE_TLS', '1') == '1'  # Port 587 (STARTTLS)
+EMAIL_TIMEOUT = 15
+DEFAULT_FROM_EMAIL = os.environ.get('DEFAULT_FROM_EMAIL', '').strip() or EMAIL_HOST_USER or 'westbummeln@localhost'
+if EMAIL_HOST:
+    EMAIL_BACKEND = 'django.core.mail.backends.smtp.EmailBackend'
+elif DEBUG:
+    EMAIL_BACKEND = 'django.core.mail.backends.console.EmailBackend'
+MAIL_ENABLED = bool(EMAIL_HOST) or DEBUG
+PASSWORD_RESET_TIMEOUT = 3600  # Sekunden, so lange gilt der Link aus „Passwort vergessen“
 
 # Spielräume (liegen im Speicher). Alle Grenzen sind per Umgebungsvariable änderbar.
 ROOM_MAX_PER_ACCOUNT = int(os.environ.get('ROOM_MAX_PER_ACCOUNT', '2'))  # eigene Räume pro Konto
