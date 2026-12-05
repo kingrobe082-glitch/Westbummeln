@@ -12,6 +12,9 @@ class User(AbstractUser):
     discord_sub = models.CharField('Discord-ID', max_length=32, unique=True, null=True, blank=True)
     # Hochzählen meldet das Konto auf allen Geräten ab („Überall abmelden“), siehe _get_session_auth_hash.
     session_version = models.PositiveIntegerField('Sitzungsversion', default=0, editable=False)
+    # Zuletzt gespeicherte Raumeinstellungen des Kontos (nur Abweichungen vom Standard), siehe
+    # game/raumvorlage.py. Neue eigene Räume übernehmen sie.
+    raum_einstellungen = models.JSONField('Raumeinstellungen', default=dict, blank=True, editable=False)
 
     class Meta:
         verbose_name = 'Konto'
