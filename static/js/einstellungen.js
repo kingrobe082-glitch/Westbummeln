@@ -128,7 +128,7 @@ const WBEinstellungen = (() => {
       <label class="settingsLabel">Alarmierung${eigen[s.key] ? ' <span class="badgeEigen">angepasst</span>' : ''}
         <textarea id="aaoText" rows="4" spellcheck="false">${escape(eigen[s.key] || s.alarm)}</textarea></label>
       <p class="small settingsHelp">Form: <code>Einheit: Anzahl Typ, Anzahl Typ; Einheit: …</code> · Einheiten: <code>zuständig</code>, <code>LZ1</code>–<code>LZ6</code>, <code>alle LZ</code>, <code>LZ1 oder LZ6</code> (nächstes) · Typgruppe <code>1 HLF/LF</code>, <code>1 DLK</code> · Sonderfall <code>(LZ6: TLF 16/25)</code> · nur bei Bedarf <code>[Grund]</code></p>
-      <p class="small">Standard: <code>${escape(s.alarm)}</code></p>
+      <p class="small">Standard: <code>${escape(s.alarm || '– (keine Feuerwehr)')}</code>${s.meldungen?.includes('Rettungsdienst') ? ' · Rettungsdienst (RTW/NEF) alarmiert die Leitstelle dazu.' : ''}</p>
       <div class="row"><button type="button" id="aaoSave">Speichern</button><button type="button" id="aaoReset" ${eigen[s.key] ? '' : 'disabled'}>Auf Standard zurücksetzen</button></div>
       ${changed.length ? `<p class="small">Angepasst: ${changed.map(k => `<b>${escape(k)}</b>`).join(', ')}</p>` : ''}`;
   }
