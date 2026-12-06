@@ -3,6 +3,13 @@ import pytest
 
 from game import engine, strassen
 
+
+@pytest.fixture(autouse=True)
+def _ki_unabhaengig_von_spielerzahl(monkeypatch):
+    """Diese Tests prüfen die KI ohne Abschwächung nach Spielerzahl (siehe tests/test_ki_einstellungen.py)."""
+    monkeypatch.setattr(engine, 'KI_NACH_SPIELERN', False)
+
+
 NOW = 1_000_000.0
 
 
