@@ -1,5 +1,5 @@
 'use strict';
-// Raumeinstellungen für die Raumverwaltung: AAO, Stichworte, Fahrzeuge, Funkkanäle, Wetter, Discord.
+// Raumeinstellungen für die Raumverwaltung: KI & Einsätze, AAO, Stichworte, Fahrzeuge, Funkkanäle, Wetter, Discord.
 // Gespeichert wird über die Aktion „settings“ (game/engine.py, _settings); nur die Raumverwaltung darf das.
 // Die Fenster-Inhalte werden beim Öffnen und nach dem Speichern neu gezeichnet, nicht bei jeder Abfrage,
 // damit Eingaben nicht verloren gehen.
@@ -14,7 +14,7 @@ const WBEinstellungen = (() => {
     if (!AAO) { try { AAO = JSON.parse($('aaoData').textContent); } catch { AAO = []; } }
     return AAO;
   };
-  let tab = 'aao', aaoKey = '', query = '';
+  let tab = 'ki', aaoKey = '', query = '';
 
   const modal = () => $('settingsModal');
   const isOpen = () => !modal().classList.contains('hidden');
@@ -41,6 +41,70 @@ const WBEinstellungen = (() => {
     box.textContent = fehler || '✓ Gespeichert';
     box.classList.toggle('error', Boolean(fehler));
     if (isOpen() && !fehler) draw();
+  }
+
+  // ------------------------------------------------------------ KI & Einsätze
+  // Häufigkeit neuer Einsätze: Reglerstufen wie engine.EINSATZ_HAEUFIGKEITEN.
+  const RATE = [[0.5, 'Sehr selten'], [0.75, 'Selten'], [1, 'Normal'], [1.5, 'Oft'], [2, 'Sehr oft']];
+  const STUFE = {voll: 'volle KI (1 Spieler)', schwach: 'abgeschwächt (2–4 Spieler: KI wartet länger)',
+                 aus: 'keine KI (ab 5 Spielern)'};
+
+  function drawKi() {
+    const s = state || {};
+    const idx = Math.max(0, RATE.findIndex(([w]) => w === (s.einsatz_haeufigkeit ?? 1)));
+    const vol = $('volume')?.value ?? 55;
+    const lsBesetzt = s.ai_dispatcher === false;
+    return `<h3>Neue Einsätze</h3>
+      <p class="small">Solange niemand die Leitstelle besetzt, entstehen neue Einsätze automatisch.${lsBesetzt ? ' <b>Gerade besetzt ein Spieler die Leitstelle – er legt Einsätze selbst an.</b>' : ''}</p>
+      <div class="row"><button type="button" id="kiPause" aria-pressed="${s.einsatz_pause ? 'true' : 'false'}">${s.einsatz_pause ? '▶ Einsätze fortsetzen' : '⏸ Neue Einsätze pausieren'}</button>
+        <span class="small">${s.einsatz_pause ? 'Pausiert – laufende Einsätze gehen weiter.' : 'Läuft.'}</span></div>
+      <label class="settingsLabel">Häufigkeit: <b id="kiRateText">${RATE[idx][1]}</b>
+        <input id="kiRate" type="range" min="0" max="${RATE.length - 1}" step="1" value="${idx}" aria-valuetext="${RATE[idx][1]}"></label>
+      <h3>KI</h3>
+      <p class="small">Die KI springt nur ein, solange niemand den Platz besetzt. Jetzt: <b>${escape(STUFE[s.ki_stufe] || STUFE.voll)}</b>.</p>
+      <label class="settingsCheck"><input type="checkbox" id="kiLs" ${s.ki_leitstelle !== false ? 'checked' : ''}> KI-Leitstelle alarmiert neue Einsätze (sonst nur anlegen)</label>
+      <label class="settingsCheck"><input type="checkbox" id="kiGf" ${s.ki_gf !== false ? 'checked' : ''}> KI-Gruppenführer übernehmen unbesetzte Fahrzeuge an der Einsatzstelle</label>
+      <h3>Lautstärke</h3>
+      <p class="small">Nur für dich, in diesem Browser gespeichert (gleich dem Regler oben).</p>
+      <label class="settingsLabel">Lautstärke: <b id="kiVolText">${vol} %</b>
+        <input id="kiVolume" type="range" min="0" max="100" value="${vol}"></label>`;
+  }
+
+  function bindKi() {
+    $('kiPause')?.addEventListener('click', () => save({kind: 'pause', paused: !state?.einsatz_pause}));
+    const rate = $('kiRate');
+    rate?.addEventListener('input', () => {
+      $('kiRateText').textContent = RATE[rate.value][1];
+      rate.setAttribute('aria-valuetext', RATE[rate.value][1]);
+    });
+    rate?.addEventListener('change', () => save({kind: 'ki', haeufigkeit: RATE[rate.value][0]}));
+    $('kiLs')?.addEventListener('change', e => save({kind: 'ki', ki_leitstelle: e.target.checked}));
+    $('kiGf')?.addEventListener('change', e => save({kind: 'ki', ki_gf: e.target.checked}));
+    const vol = $('kiVolume');
+    vol?.addEventListener('input', () => {
+      $('kiVolText').textContent = `${vol.value} %`;
+      setVolume(vol.value);
+    });
+  }
+
+  // Lautstärke: Regler in der Kopfzeile (app.js, fme.js lesen ihn) und hier; im Browser gemerkt.
+  const VOLUME_KEY = 'wb_volume';
+  function setVolume(value) {
+    const header = $('volume');
+    if (header) header.value = value;
+    try { localStorage.setItem(VOLUME_KEY, String(value)); } catch { /* Speicher gesperrt */ }
+  }
+  function initVolume() {
+    const header = $('volume');
+    if (!header) return;
+    try {
+      const saved = localStorage.getItem(VOLUME_KEY);
+      if (saved !== null && saved !== '' && !Number.isNaN(Number(saved))) header.value = saved;
+    } catch { /* Speicher gesperrt */ }
+    header.addEventListener('input', () => {
+      setVolume(header.value);
+      if (isOpen() && tab === 'ki' && $('kiVolume')) { $('kiVolume').value = header.value; $('kiVolText').textContent = `${header.value} %`; }
+    });
   }
 
   // ------------------------------------------------------------ AAO
@@ -194,7 +258,7 @@ const WBEinstellungen = (() => {
   }
 
   // ------------------------------------------------------------ Zeichnen
-  const PANES = {aao: [drawAao, bindAao], stichworte: [drawStichworte, bindStichworte], fahrzeuge: [drawFahrzeuge, bindFahrzeuge], funk: [drawFunk, bindFunk],
+  const PANES = {ki: [drawKi, bindKi], aao: [drawAao, bindAao], stichworte: [drawStichworte, bindStichworte], fahrzeuge: [drawFahrzeuge, bindFahrzeuge], funk: [drawFunk, bindFunk],
                  wetter: [drawWetter, bindWetter]};
 
   function draw() {
@@ -212,6 +276,7 @@ const WBEinstellungen = (() => {
   }
 
   function init() {
+    initVolume();
     $('openSettings')?.addEventListener('click', open);
     $('settingsClose')?.addEventListener('click', close);
     modal()?.addEventListener('click', e => { if (e.target === modal()) close(); });

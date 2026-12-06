@@ -319,7 +319,8 @@ body.settingsOpen{overflow:hidden}
 .settingsLabel select,.settingsLabel textarea{display:block;width:100%;margin-top:4px}
 .settingsLabel textarea{font:13px/1.4 var(--mono);background:var(--field);color:var(--text);border:1px solid var(--line);border-radius:4px;padding:8px;resize:vertical}
 .settingsHelp code,.settingsPane code{background:var(--head);border-radius:2px;padding:0 4px}
-.settingsCheck{display:block;margin:4px 0;font-size:13px}
+.settingsCheck{display:flex;align-items:center;gap:8px;margin:6px 0;font-size:13px}.settingsCheck input{width:auto;height:auto;min-height:0;margin:0;padding:0;flex:none}
+.settingsPane h3{margin:14px 0 4px;font-size:14px}.settingsPane h3:first-child{margin-top:0}.settingsPane input[type=range]{display:block;width:100%;margin-top:6px}
 .badgeEigen{display:inline-block;margin-left:6px;padding:0 6px;border-radius:8px;background:#7a5b0b;color:#ffe7a3;font-size:11px}
 .settingsVehicles{max-height:50vh;overflow:auto;margin-top:8px;border-top:1px solid var(--line)}
 .settingsVehicle{display:grid;grid-template-columns:1fr 70px auto;gap:6px;align-items:center;padding:5px 0;border-bottom:1px solid var(--line)}

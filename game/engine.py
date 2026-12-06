@@ -344,8 +344,45 @@ AI_SPEAK_DELAY = 3
 
 
 def ai_dispatcher(r):
-    """Die KI-Leitstelle läuft, solange kein Spieler die Leitstelle besetzt – auch im Mehrspielerbetrieb."""
+    """Ohne Spieler in der Leitstelle entstehen neue Einsätze automatisch (Einsatzgenerierung) – auch im
+    Mehrspielerbetrieb. Ob die KI sie auch alarmiert, entscheidet ki_leitstelle_aktiv."""
     return bool(r['players']) and not r['dispatcher']
+
+
+# KI nach Spielerzahl (Raumeinstellungen „KI & Einsätze“): allein volle KI, ab 2 Spielern abgeschwächt
+# (langsamer), ab 5 Spielern keine KI. Sie springt nur ein, solange niemand den Platz besetzt.
+KI_SCHWACH_AB = 2
+KI_AUS_AB = 5
+KI_SCHWACH_FAKTOR = 2  # abgeschwächt: Wartezeiten der KI doppelt so lang
+KI_SCHWACH_ERSTALARM = 15  # abgeschwächt: so viele Sekunden nach einem neuen Einsatz alarmiert die KI
+# Häufigkeit neuer Einsätze (Regler): Faktor auf die Einsatzrate, 1 = normal.
+EINSATZ_HAEUFIGKEITEN = (0.5, 0.75, 1, 1.5, 2)
+HAEUFIGKEIT_NAME = dict(zip(EINSATZ_HAEUFIGKEITEN, ('sehr selten', 'selten', 'normal', 'oft', 'sehr oft'),
+                            strict=True))
+
+
+def ki_stufe(r):
+    """'voll', 'schwach' oder 'aus' – nach Zahl der Spieler im Raum."""
+    n = len(r['players'])
+    if n >= KI_AUS_AB:
+        return 'aus'
+    return 'schwach' if n >= KI_SCHWACH_AB else 'voll'
+
+
+def ki_faktor(r):
+    """Wartezeiten der KI: 1 bei voller KI, KI_SCHWACH_FAKTOR abgeschwächt."""
+    return KI_SCHWACH_FAKTOR if ki_stufe(r) == 'schwach' else 1
+
+
+def ki_leitstelle_aktiv(r):
+    """Die KI-Leitstelle alarmiert, solange die Leitstelle frei ist, sie eingeschaltet ist und weniger als
+    KI_AUS_AB Spieler im Raum sind."""
+    return ai_dispatcher(r) and r.get('ki_leitstelle', True) and ki_stufe(r) != 'aus'
+
+
+def ki_gf_aktiv(r):
+    """KI-Gruppenführer übernehmen unbesetzte Fahrzeuge vor Ort (eingeschaltet, weniger als KI_AUS_AB Spieler)."""
+    return r.get('ki_gf', True) and ki_stufe(r) != 'aus'
 
 
 def _free(v):
@@ -928,7 +965,7 @@ def ai_open_limit(r):
 def ai_incident_gap(r):
     """Sekunden bis zum nächsten KI-Einsatz: der ausgeloste Abstand, etwas kürzer je mehr GF-Fahrzeuge frei sind."""
     free = sum(1 for v in _crews(r) if _free(v))
-    return r.get('ai_gap', AI_INCIDENT_MIN_GAP) / (1 + free / 2)
+    return r.get('ai_gap', AI_INCIDENT_MIN_GAP) / (1 + free / 2) / r.get('einsatz_haeufigkeit', 1)
 
 
 def _ai_rng(r):
@@ -976,7 +1013,15 @@ def run_ai(r, now):
     if (not r.get('einsatz_pause') and now - r['ai_last'] >= ai_incident_gap(r)
             and len(open_incidents) < ai_open_limit(r) and waiting < AI_MAX_WAITING):
         changed = _ai_new_incident(r, now)
+    if not ki_leitstelle_aktiv(r):
+        return changed  # KI-Leitstelle aus: Einsätze entstehen, alarmieren müssen die Spieler
+    faktor = ki_faktor(r)
     open_incidents = [i for i in r['incidents'] if not i['closed']]
+    if faktor > 1:
+        # Abgeschwächt: Erstalarm erst KI_SCHWACH_ERSTALARM Sekunden nach dem neuen Einsatz.
+        for inc in open_incidents:
+            if not inc['assigned'] and 'ai_next' not in inc:
+                inc['ai_next'] = now + KI_SCHWACH_ERSTALARM
     if not _crews(r) and ai_mode(r):
         # Allein ohne eigenes Fahrzeug: Feuerwehr-Einsätze bekommen die volle Alarmierung nach AAO
         # (KI-Besatzungen, Rettungsdienst inklusive). Reine RD-Einsätze laufen unten über den Bedarf.
@@ -988,10 +1033,10 @@ def run_ai(r, now):
     # Erst bekommt jeder offene Einsatz ein Fahrzeug, dann werden Einsätze bis zum Bedarf aufgefüllt –
     # nacheinander (höchstens eines je AI_DISPATCH_STEP Sekunden) und jeweils das nächstgelegene freie.
     for inc in open_incidents:
-        if not inc['assigned']:
+        if not inc['assigned'] and (faktor == 1 or now >= inc.get('ai_next', 0)):
             v = _ai_next_vehicle(r, inc, now)
             if v and ai_dispatch(r, inc, v, now):
-                inc['ai_next'] = now + AI_DISPATCH_STEP
+                inc['ai_next'] = now + AI_DISPATCH_STEP * faktor
                 changed = True
     for inc in open_incidents:
         if massnahmen.ist_katalog(inc) and inc['mn']['nachforderungen']:
@@ -1002,7 +1047,7 @@ def run_ai(r, now):
                 and missing_roles(r, inc)):
             v = _ai_next_vehicle(r, inc, now)
             if v and ai_dispatch(r, inc, v, now):
-                inc['ai_next'] = now + AI_DISPATCH_STEP
+                inc['ai_next'] = now + AI_DISPATCH_STEP * faktor
                 changed = True
     return changed
 
@@ -1011,7 +1056,7 @@ def _ai_nachforderung(r, inc, now):
     """KI-Leitstelle erfüllt eine Nachforderung nach NACHFORDERUNG_KI_DELAY Sekunden: Fahrzeug mit der
     geforderten Fähigkeit (game/flotte.py), zuerst Spielerfahrzeuge, sonst mit KI-Besatzung (auch im
     Mehrspielerbetrieb), jeweils das nächstgelegene."""
-    if now - inc['mn'].get('nachgefordert', now) < NACHFORDERUNG_KI_DELAY:
+    if now - inc['mn'].get('nachgefordert', now) < NACHFORDERUNG_KI_DELAY * ki_faktor(r):
         return False
     changed = False
     for faehigkeit in massnahmen.offene_nachforderungen(inc, r['vehicles']):
@@ -1028,7 +1073,10 @@ def ai_group_leaders(r, now):
 
     Im KI-Modus sofort. Im Mehrspielermodus erst nach UNATTENDED_DELAY Sekunden ohne Besitzer vor Ort
     (z. B. weil der GF die Verbindung verloren hat), damit der Einsatz nicht ewig offen bleibt."""
+    if not ki_gf_aktiv(r):
+        return False
     solo = is_solo(r)
+    warten = UNATTENDED_DELAY * ki_faktor(r)
     changed = False
     for inc in r['incidents']:
         if inc['closed'] or inc['working'] or massnahmen.ist_katalog(inc):
@@ -1041,7 +1089,7 @@ def ai_group_leaders(r, now):
             emit(r, 'KI-Gruppenführer', f'{inc["title"]}: Mannschaft beginnt Maßnahmen.')
         else:
             waited = [v for v in on_site
-                      if now - max(v['phase_at'], v.get('unattended_since', 0)) >= UNATTENDED_DELAY]
+                      if now - max(v['phase_at'], v.get('unattended_since', 0)) >= warten]
             if not waited:
                 continue
             emit(r, 'KI-Gruppenführer', f'KI übernimmt {waited[0]["call"]}: {inc["title"]} – '
@@ -1191,10 +1239,13 @@ def _progress_incident(r, inc, now):
 
 def _ki_fahrzeuge(r, inc, now):
     """Unbesetzte Fahrzeuge vor Ort, für die der KI-GF Maßnahmen wählt (wie ai_group_leaders)."""
+    if not ki_gf_aktiv(r):
+        return []
     on_site = [v for v in massnahmen.vor_ort(inc, r['vehicles']) if not v['owner']]
     if is_solo(r):
         return on_site
-    waited = [v for v in on_site if now - max(v['phase_at'], v.get('unattended_since', 0)) >= UNATTENDED_DELAY]
+    warten = UNATTENDED_DELAY * ki_faktor(r)
+    waited = [v for v in on_site if now - max(v['phase_at'], v.get('unattended_since', 0)) >= warten]
     for v in waited:
         if v['id'] not in inc['mn']['ki_fz']:
             inc['mn']['ki_fz'].append(v['id'])
@@ -1379,6 +1430,8 @@ def snapshot(r, now=None, fleet_rev=None):
         'aao_eigen': r.get('aao', {}),
         'stichwort_faktor': r.get('stichwort_faktor', {}),
         'einsatz_pause': bool(r.get('einsatz_pause')),
+        'ki_leitstelle': r.get('ki_leitstelle', True), 'ki_gf': r.get('ki_gf', True), 'ki_stufe': ki_stufe(r),
+        'ki_leitstelle_aktiv': ki_leitstelle_aktiv(r), 'einsatz_haeufigkeit': r.get('einsatz_haeufigkeit', 1),
         'roles': r['roles'],
         'weather': r['weather'],
         'tank_voll': {kind: tank for kind in {v['kind'] for v in FLEET}
@@ -1478,6 +1531,32 @@ def _settings(r, pid, data, now):
                 r['ai_last'] = now  # nach dem Fortsetzen nicht sofort einen Einsatz nachholen
             emit(r, 'System', 'Neue Einsätze sind pausiert. Laufende Einsätze gehen weiter.' if paused
                  else 'Neue Einsätze laufen wieder.')
+    elif kind == 'ki':
+        # KI-Leitstelle und KI-Gruppenführer an/aus, Häufigkeit neuer Einsätze (Regler).
+        neu = {}
+        for key in ('ki_leitstelle', 'ki_gf'):
+            if key in data:
+                if not isinstance(data[key], bool):
+                    raise ValueError('KI: an oder aus fehlt')
+                neu[key] = data[key]
+        if 'haeufigkeit' in data:
+            h = data['haeufigkeit']
+            if isinstance(h, bool) or h not in EINSATZ_HAEUFIGKEITEN:
+                raise ValueError('Ungültige Einsatz-Häufigkeit')
+            neu['einsatz_haeufigkeit'] = h
+        if not neu:
+            raise ValueError('KI-Einstellung fehlt')
+        texte = []
+        for key, an, aus in (('ki_leitstelle', 'KI-Leitstelle an', 'KI-Leitstelle aus'),
+                             ('ki_gf', 'KI-Gruppenführer an', 'KI-Gruppenführer aus')):
+            if key in neu and neu[key] != r.get(key, True):
+                r[key] = neu[key]
+                texte.append(an if neu[key] else aus)
+        if 'einsatz_haeufigkeit' in neu and neu['einsatz_haeufigkeit'] != r.get('einsatz_haeufigkeit', 1):
+            r['einsatz_haeufigkeit'] = neu['einsatz_haeufigkeit']
+            texte.append(f'Häufigkeit neuer Einsätze: {HAEUFIGKEIT_NAME[neu["einsatz_haeufigkeit"]]}')
+        if texte:
+            emit(r, 'System', ' · '.join(texte) + '.')
     elif kind == 'stichworte':
         # Häufigkeit je Stichwort für die KI-Leitstelle; 1 (normal) wird nicht gespeichert.
         faktoren = data.get('faktoren')
