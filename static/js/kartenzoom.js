@@ -5,10 +5,11 @@
 // die Fahrzeuge neu an (ihre Versätze sind in Pixeln).
 const WBZoom = (() => {
   const MIN = 1, MAX = 5, STEP = 1.35, DRAG = 6;
-  // Sichtbarer Ausschnitt des Kartenbildes (Anteile): ohne den gedruckten Rahmen mit den
-  // Planquadrat-Zahlen oben/unten und den Buchstaben rechts. Das Bild selbst bleibt unverändert,
-  // damit alle Positionen (Einsatzorte, Wachen, Straßen) in % weiter stimmen.
-  const CROP = {x0: 0, y0: 28 / 1024, x1: 1514 / 1536, y1: 985 / 1024};
+  // Sichtbarer Ausschnitt des Kartenbildes (Anteile): ohne die gedruckte Legende links und ohne den
+  // Rahmen mit den Planquadrat-Zahlen oben/unten und den Buchstaben links/rechts. Das Bild selbst bleibt
+  // unverändert, damit alle Positionen (Einsatzorte, Wachen, Straßen) in % weiter stimmen.
+  // Seitenverhältnis des Ausschnitts: (1514 − 310) / (985 − 28) = 1.258 (.map in app.css).
+  const CROP = {x0: 310 / 1536, y0: 28 / 1024, x1: 1514 / 1536, y1: 985 / 1024};
   const CW = CROP.x1 - CROP.x0, CH = CROP.y1 - CROP.y0;
   const map = document.getElementById('map');
   const stage = document.getElementById('mapStage');

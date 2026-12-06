@@ -49,10 +49,6 @@ const WBFlotte = (() => {
     for (const w of DATA.freie_wachen) {
       badges.push(`<div class="station-badge free" style="left:${w.schild[0] * 100}%;top:${w.schild[1] * 100}%"><b>${escape(w.name)}</b><span>ohne Einheit</span></div>`);
     }
-    // Legende „Löschzüge (Standorte)“ der gedruckten Karte durch die gültige Zuordnung ersetzen.
-    const rows = DATA.einheiten.filter(e => e.id.startsWith('LZ'))
-      .map(e => `<li><b>${escape(e.id.replace('LZ', 'LZ '))}</b> ${escape(e.name.replace(/^LZ \d /, ''))}${e.fachgebiet ? ` · ${escape(e.fachgebiet)}` : ''}</li>`).join('');
-    badges.push(`<div class="station-legend"><b>Löschzüge (Standorte)</b><ul>${rows}</ul></div>`);
     layer.innerHTML = badges.join('');
     // In die zoombare Ebene (#mapStage, static/js/kartenzoom.js), damit die Schilder mitwandern.
     const markers = document.getElementById('markers');
