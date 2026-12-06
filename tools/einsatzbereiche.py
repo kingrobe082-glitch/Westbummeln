@@ -3,6 +3,10 @@
 Aufruf im Projektordner:  .venv\\Scripts\\python tools\\einsatzbereiche.py
 Gibt die Tabelle für game/aao.py (EINSATZBEREICHE) und eine lesbare Übersicht aus. Mit Fahrzeit nach Straßenart
 (strassen.plan, ab PR #42), sonst nach Weglänge (strassen.route).
+
+Ausgleich: Jeder Löschzug bekommt mindestens MINDEST Orte. Ein Löschzug mit zu wenigen Orten übernimmt Orte, bei
+denen er höchstens TOLERANZ Sekunden langsamer ist als der schnellste – aber nur von einem Löschzug, der dann
+noch mehr Orte hat als er. Der bisher zuständige Löschzug wird dort Nachbar.
 """
 import os
 import sys
@@ -24,13 +28,37 @@ def fahrt(start, ziel):
     return strassen.length(strassen.route(start, ziel)), ' Einheiten'
 
 
+MINDEST = 3
+TOLERANZ = 1.5
+
+
+def ausgleichen(zeiten, tabelle):
+    """Orte an Löschzüge mit zu wenigen Orten abgeben (siehe Modulbeschreibung). Ändert tabelle."""
+    def anzahl(lz):
+        return sum(1 for zust, _ in tabelle.values() if zust == lz)
+
+    for lz in sorted(STANDORTE):
+        while anzahl(lz) < MINDEST:
+            kandidaten = sorted(
+                (zeiten[name][lz] - zeiten[name][zust], name) for name, (zust, _) in tabelle.items()
+                if zust != lz and zeiten[name][lz] - zeiten[name][zust] <= TOLERANZ
+                and anzahl(zust) - 1 > anzahl(lz))
+            if not kandidaten:
+                break
+            name = kandidaten[0][1]
+            tabelle[name] = (lz, tabelle[name][0])
+
+
 def main():
-    zeilen, tabelle = [], {}
+    zeilen, tabelle, zeiten = [], {}, {}
     for name, x, y in engine.PLACES:
-        werte = sorted((fahrt(pos, (x, y))[0], lz) for lz, pos in STANDORTE.items())
-        (t1, lz1), (t2, lz2) = werte[:2]
-        tabelle[name] = (lz1, lz2)
-        zeilen.append(f'| {name} | {aao.kurz(lz1)} ({t1:.1f}) | {aao.kurz(lz2)} ({t2:.1f}) |')
+        zeiten[name] = {lz: fahrt(pos, (x, y))[0] for lz, pos in STANDORTE.items()}
+        werte = sorted((t, lz) for lz, t in zeiten[name].items())
+        tabelle[name] = (werte[0][1], werte[1][1])
+    ausgleichen(zeiten, tabelle)
+    for name, (lz1, lz2) in tabelle.items():
+        zeilen.append(f'| {name} | {aao.kurz(lz1)} ({zeiten[name][lz1]:.1f}) '
+                      f'| {aao.kurz(lz2)} ({zeiten[name][lz2]:.1f}) |')
     print('EINSATZBEREICHE = {')
     for name, (lz1, lz2) in tabelle.items():
         print(f"    '{name}': ('{lz1}', '{lz2}'),")

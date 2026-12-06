@@ -67,6 +67,12 @@ def test_einsatzbereiche_decken_alle_orte_ab():
     assert aao.einsatzbereich('Flurstraße') == ('LZ4', 'LZ6')
 
 
+def test_jeder_loeschzug_hat_ein_wachgebiet():
+    for lz in aao.LOESCHZUEGE:
+        assert sum(1 for zust, _ in aao.EINSATZBEREICHE.values() if zust == lz) >= 3, lz
+    assert aao.einsatzbereich('Marktplatz 3') == ('LZ5', 'LZ1')
+
+
 # ------------------------------------------------------------------ Vererbung und Sonderfälle
 
 def test_stufen_bauen_aufeinander_auf():
