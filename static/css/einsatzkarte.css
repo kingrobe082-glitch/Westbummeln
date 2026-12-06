@@ -93,7 +93,3 @@
 /* Ersatz-Vollbild: Karte füllt das Fenster */
 .map.mapMax{position:fixed;inset:0;z-index:3000;width:auto;height:auto;aspect-ratio:auto;border:0;background:#0b0d10}
 body.mapMaxOpen{overflow:hidden}
-/* Gedruckter Rahmen: Buchstaben-Streifen und Linie links neben der Karte abdecken (oben, unten und
-   rechts schneidet kartenzoom.js ab). Dunkler Waldton wie der Hintergrund. */
-.mapFrameMask{position:absolute;left:calc(285 / 1536 * 100%);top:0;width:calc(23 / 1536 * 100%);height:100%;z-index:1;
-  pointer-events:none;background:linear-gradient(90deg,#101a06,#1d2a0b 45%,#16210a 70%,#0f1805)}

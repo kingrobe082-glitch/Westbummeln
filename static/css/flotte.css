@@ -13,16 +13,6 @@
 .station-badge span{color:#c8d0d8;font-size:.85em}
 .station-badge.free{border-top-color:#6d7379;opacity:.92}
 .station-badge.free b{color:#c8d0d8}
-/* Ersetzt den Abschnitt „Löschzüge (Standorte)“ der gedruckten Legende links unten */
-.station-legend{
-  position:absolute;left:.6%;top:63.4%;width:17.6%;height:14.8%;box-sizing:border-box;overflow:hidden;
-  padding:.3em .5em;border-radius:2px;background:#101317;border:1px solid #ffffff2e;color:#fff;
-  font-size:.78em;line-height:1.3;
-}
-.station-legend>b{display:block;margin:-.3em -.5em .25em;padding:.2em .5em;background:#8c1512;font-weight:700}
-.station-legend ul{margin:0;padding:0;list-style:none}
-.station-legend li{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.station-legend li b{display:inline-block;min-width:2.7em;color:#f0c24b}
 @container (max-width:420px){
   .station-badge span{display:none}
   .station-badge{min-width:0;padding:.15em .35em}
