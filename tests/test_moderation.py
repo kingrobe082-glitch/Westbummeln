@@ -553,3 +553,60 @@ def test_moderator_sees_no_password_reset_link(people):
     admin_page = admin_client(users['Chefin']).get(url).content.decode()
     assert '../password/' not in moderator_page and 'Sperrhistorie' in moderator_page
     assert '../password/' in admin_page
+
+
+# ------------------------------------------------------------------ Kontenverwaltung im Spiel (/konten)
+
+def konten(client, action, **data):
+    return client.post('/konten', {'action': action, **data})
+
+
+def test_konten_suche_nur_fuer_moderation(people):
+    clients, _ = people
+    assert clients['Spieler'].client.get('/konten?q=Sp').status_code == 403
+    data = clients['Moderator'].client.get('/konten?q=sp').json()
+    assert [a['name'] for a in data['accounts']] == ['Spieler']
+    eintrag = data['accounts'][0]
+    assert eintrag['canBan'] and eintrag['canUnban'] and not eintrag['canDelete']
+    assert 'email' not in eintrag and 'id' not in eintrag
+    alle = clients['Chefin'].client.get('/konten').json()['accounts']
+    assert {a['name'] for a in alle} == {'Spieler', 'Moderator', 'Chefin', 'Zweiter'}
+    chefin = next(a for a in alle if a['name'] == 'Chefin')
+    assert chefin['self'] and not chefin['canBan'] and not chefin['canDelete']
+
+
+def test_konten_sperren_und_entsperren(people):
+    clients, users = people
+    response = konten(clients['Moderator'], 'ban', name='spieler', duration='1d', reason='Störfunk')
+    assert response.status_code == 200, response.json()
+    assert response.json()['account']['banned'] is True
+    assert bans.active_ban(users['Spieler']).reason == 'Störfunk'
+    assert clients['Spieler'].api('state').status_code in (401, 403)
+    assert konten(clients['Moderator'], 'ban', name='Chefin', duration='1d', reason='x').status_code == 400
+    response = konten(clients['Moderator'], 'unban', name='Spieler')
+    assert response.json()['message'] == 'Sperre für Spieler aufgehoben.'
+    assert bans.active_ban(users['Spieler']) is None
+    assert clients['Spieler'].client.get('/konten').status_code == 401  # durch die Sperre abgemeldet
+    assert konten(clients['Zweiter'], 'unban', name='Spieler').status_code == 403
+
+
+def test_konten_loeschen_nur_admins_mit_bestaetigung(people, django_user_model):
+    clients, users = people
+    clients['Zweiter'].create()
+    assert konten(clients['Moderator'], 'delete', name='Zweiter', confirm='Zweiter').json() == {
+        'error': 'Nur Admins dürfen Konten löschen.'}
+    response = konten(clients['Chefin'], 'delete', name='Zweiter', confirm='falsch')
+    assert response.status_code == 400
+    assert django_user_model.objects.filter(username='Zweiter').exists()
+    response = konten(clients['Chefin'], 'delete', name='Zweiter', confirm='zweiter')
+    assert response.json() == {'message': 'Konto Zweiter gelöscht.', 'deleted': True}
+    assert not django_user_model.objects.filter(username='Zweiter').exists()
+    assert not any(p['name'] == 'Zweiter' for r in rooms.rooms.values() for p in r['players'].values())
+    event = ModerationEvent.objects.get(action=ModerationEvent.DELETE)
+    assert (event.actor_name, event.target_name, event.target) == ('Chefin', 'Zweiter', None)
+    assert konten(clients['Chefin'], 'delete', name='Chefin', confirm='Chefin').status_code == 400
+    superuser = users['Moderator']
+    superuser.is_superuser = True
+    superuser.save(update_fields=['is_superuser'])
+    assert 'Superuser' in konten(clients['Chefin'], 'delete', name='Moderator', confirm='Moderator').json()['error']
+    assert konten(clients['Chefin'], 'delete', name='Gibtsnicht', confirm='x').status_code == 400

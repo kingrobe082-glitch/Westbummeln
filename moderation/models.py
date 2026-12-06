@@ -57,12 +57,14 @@ class ModerationEvent(models.Model):
     KICK = 'kick'
     CLOSE_ROOM = 'close_room'
     ROLE = 'role'
+    DELETE = 'delete'
     ACTIONS = [
         (BAN, 'Konto gesperrt'),
         (UNBAN, 'Sperre aufgehoben'),
         (KICK, 'Spieler aus Raum entfernt'),
         (CLOSE_ROOM, 'Raum geschlossen'),
         (ROLE, 'Rolle geändert'),
+        (DELETE, 'Konto gelöscht'),
     ]
 
     at = models.DateTimeField('Zeit', default=timezone.now, db_index=True)

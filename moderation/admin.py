@@ -95,8 +95,8 @@ class ModerationEventAdmin(ReadOnlyAdmin):
     @admin.display(description='Details')
     def details_text(self, event):
         labels = {'duration': 'Dauer', 'reason': 'Grund', 'old': 'vorher', 'new': 'neu', 'player': 'Spieler',
-                  'players': 'Spieler im Raum', 'rooms': 'aus Räumen', 'bans': 'Sperren', 'replaced': 'ersetzt',
-                  'ends_at': 'Ende'}
+                  'players': 'Spieler im Raum', 'role': 'Rolle', 'rooms': 'aus Räumen', 'bans': 'Sperren',
+                  'replaced': 'ersetzt', 'ends_at': 'Ende'}
         parts = []
         for key, value in event.details.items():
             if value in (None, [], ''):

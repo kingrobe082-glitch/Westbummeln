@@ -4,6 +4,7 @@ from django.urls import path
 from accounts import views as account_views
 from datenschutz import views as datenschutz_views
 from game import views as game_views
+from moderation import views as moderation_views
 from westbummeln import pwa
 
 urlpatterns = [
@@ -12,6 +13,7 @@ urlpatterns = [
     path('api', game_views.api, name='api'),
     path('rooms', game_views.room_list, name='room_list'),
     path('developer', game_views.developer, name='developer'),
+    path('konten', moderation_views.accounts, name='konten'),
     path('account', account_views.account, name='account'),
     path('account/export', datenschutz_views.export, name='account_export'),
     path('datenschutz', datenschutz_views.privacy, name='datenschutz'),
