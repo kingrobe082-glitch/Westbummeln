@@ -483,6 +483,7 @@ function renderVehicleList(p, isLs) {
   const markup = WBFlotte.listMarkup(state.vehicles, {
     query: $('vehicleSearch').value, unit: $('unitFilter').value, flash: Date.now() < flashUntil ? flashVehicle : '',
     item: v => vehicleItem(v, p?.id, isLs),
+    manned: v => Boolean(v.owner) && state.players.some(x => x.id === v.owner),
   });
   if (markup === vehicleMarkup) return;
   vehicleMarkup = markup;

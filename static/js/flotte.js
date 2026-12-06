@@ -75,23 +75,30 @@ const WBFlotte = (() => {
     saveOpen();
   }
 
-  // Fahrzeugliste: eine Gruppe je Einheit. Bei Suche oder Einheitenfilter sind die passenden Gruppen offen.
-  // item(v) liefert das bisherige Listenelement eines Fahrzeugs (game.js).
-  function listMarkup(vehicles, {query, unit, item, flash}) {
+  // Fahrzeugliste: zuerst die von Spielern besetzten Fahrzeuge (immer offen), danach eine Gruppe je Einheit
+  // mit den übrigen Fahrzeugen, die die KI fährt. Bei Suche oder Einheitenfilter sind die passenden Gruppen offen.
+  // item(v) liefert das bisherige Listenelement eines Fahrzeugs (game.js); manned(v) sagt, ob ein Spieler drin sitzt.
+  function listMarkup(vehicles, {query, unit, item, flash, manned = () => false}) {
     const q = query.trim().toLowerCase();
     const groups = new Map();
+    const crewed = [];
     for (const v of vehicles) {
       if (unit !== 'all' && String(v.unit) !== unit) continue;
       if (q && !`${v.call} ${v.kind} ${unitName(v.unit)}`.toLowerCase().includes(q)) continue;
       if (!groups.has(v.unit)) groups.set(v.unit, []);
-      groups.get(v.unit).push(v);
+      if (manned(v)) crewed.push(v); else groups.get(v.unit).push(v);
     }
     if (!groups.size) return '<p class="small">Kein Fahrzeug gefunden.</p>';
-    return [...groups].map(([id, list]) => {
-      const expanded = Boolean(q) || unit !== 'all' || open.has(String(id)) || list.some(v => v.id === flash);
+    const head = crewed.length
+      ? `<div class="vehicle-group vehicle-group-manned"><div class="group-head group-head-static"><b>Von Spielern besetzt</b>`
+        + `<span class="group-count small">${crewed.length}</span></div><div class="group-body">${crewed.map(item).join('')}</div></div>`
+      : '';
+    return head + [...groups].map(([id, list]) => {
+      const all = vehicles.filter(v => v.unit === id);
+      const expanded = list.length > 0 && (Boolean(q) || unit !== 'all' || open.has(String(id)) || list.some(v => v.id === flash));
       const info = UNITS.get(id);
-      const free = list.filter(v => isKfz(v) && v.phase === 'wache' && v.status !== 6).length;
-      const kfz = list.filter(isKfz).length;
+      const free = all.filter(v => isKfz(v) && v.phase === 'wache' && v.status !== 6).length;
+      const kfz = all.filter(isKfz).length;
       return `<div class="vehicle-group" data-unit="${escape(id)}"><button type="button" class="group-head" data-group="${escape(id)}" aria-expanded="${expanded}">`
         + `<span class="arrow" aria-hidden="true">▸</span><b>${escape(unitName(id))}</b>`
         + `<span class="small">${escape(info?.fachgebiet || '')}</span><span class="group-count small">${free}/${kfz} frei</span></button>`

@@ -25,6 +25,7 @@ function showAccount({ name, developer, staff, hasPassword, email }) {
   if (!developer) {
     $('developerPanel').open = false;
     $('developerStatus').textContent = '';
+    $('onlinePlayers').innerHTML = '';
   }
   if (typeof updatePrivacyPanel === 'function') updatePrivacyPanel({ name, hasPassword });
   if (typeof updateEmailForm === 'function') updateEmailForm({ name, hasPassword, email });
@@ -161,18 +162,41 @@ $('accountForm').addEventListener('submit', event => {
   accountAction(authMode, authMode === 'register' ? { name, password } : { name, password });
 });
 $('accountLogout').onclick = () => accountAction('logout');
-$('developerRefresh').onclick = async () => {
+// Serverübersicht für Moderation und Admins: Zahlen und wer gerade online ist (in welchem Raum, welche Rolle).
+// Lädt beim Aufklappen und dann alle 15 s, solange das Feld offen ist.
+let developerTimer = null;
+function renderOnlinePlayers(players) {
+  const box = $('onlinePlayers');
+  if (!players.length) {
+    box.innerHTML = '<p class="small">Gerade ist niemand online.</p>';
+    return;
+  }
+  box.innerHTML = players.map(p => {
+    const tags = (p.owner ? '<span class="pill green">Raumbesitz</span>' : '')
+      + (p.admin && !p.owner ? '<span class="pill">verwaltet</span>' : '');
+    return `<div class="onlinePlayer"><b>${esc(p.name)}</b> ${tags}`
+      + `<span class="small"><span class="mono">${esc(p.room)}</span>${p.public ? ' (öffentlich)' : ''} · ${esc(p.role)}</span></div>`;
+  }).join('');
+}
+async function loadDeveloper() {
+  clearTimeout(developerTimer);
+  const panel = $('developerPanel');
+  if (!panel.open || panel.classList.contains('hidden')) return;
+  developerTimer = setTimeout(loadDeveloper, 15000);
   const status = $('developerStatus');
   try {
-    const response = await fetch('/developer');
+    const response = await fetch('/developer', { cache: 'no-store' });
     const data = await response.json();
     if (!response.ok) throw new Error(data.error || 'Serverstatus gerade nicht verfügbar.');
-    status.textContent = data.rooms + ' aktive Räume · ' + data.players + ' aktive Spieler · '
+    status.textContent = data.rooms + ' aktive Räume · ' + data.players + ' Spieler online · '
       + data.rooms_total + ' Räume insgesamt';
+    renderOnlinePlayers(data.online || []);
   } catch (error) {
     status.textContent = error.message;
   }
-};
+}
+$('developerRefresh').onclick = loadDeveloper;
+$('developerPanel').addEventListener('toggle', loadDeveloper);
 $('radioFilter').onchange = () => { if (state) render(); };
 const loginErrors = {
   cancel: 'Discord-Anmeldung abgebrochen.',

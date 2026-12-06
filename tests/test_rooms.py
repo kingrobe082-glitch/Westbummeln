@@ -308,7 +308,9 @@ def test_http_developer_counts_all_rooms(player, django_user_model):
     make_moderator(django_user_model.objects.get(username='Florian1'))
     player.create()
     player.create()
-    assert player.client.get('/developer').json() == {'rooms': 2, 'players': 2, 'rooms_total': 2}
+    data = player.client.get('/developer').json()
+    assert (data['rooms'], data['players'], data['rooms_total']) == (2, 2, 2)
+    assert [entry['name'] for entry in data['online']] == ['Florian1', 'Florian1']
 
 
 # ------------------------------------------------------------------ Admin verwaltet den öffentlichen Raum
@@ -427,3 +429,19 @@ def test_http_raumliste(player, client):
     assert response.status_code == 200
     assert [x['code'] for x in response.json()['rooms']] == [player.room]
     assert player.client.post('/rooms').status_code in (403, 404)
+
+
+def test_online_players_lists_name_room_and_role():
+    r, anna = create()
+    ben = join(r, 2, 'ben')
+    cleo = join(r, 3, 'Cleo')
+    r['players'][cleo]['last'] = NOW - engine.OFFLINE_TIMEOUT - 5
+    act(r, 2, ben, 'take_ls', name='ben')
+    online = rooms.online_players(NOW)
+    mine = [entry for entry in online if entry['room'] == r['code']]
+    assert mine == [
+        {'name': 'Anna', 'room': r['code'], 'public': False, 'role': '–',
+         'owner': True, 'admin': True},
+        {'name': 'ben', 'room': r['code'], 'public': False, 'role': 'Leitstelle', 'owner': False, 'admin': False},
+    ]
+    assert all('account' not in entry for entry in online)
