@@ -142,14 +142,6 @@ STICHWORTE = {
                   basis='ABC 2', meldungen=(PRESSE, 'Weitere Kräfte aus dem Kreis'),
                   alarm='LZ2: alle; LZ1: 1 GW-L1, 1 WLF, 1 AB-Küche, 1 Anh Kühlung; '
                         'LZ6: 1 WLF-K, 1 AB-Aufenthalt; LZ5: 1 GW-L2, 1 NEA 200'),
-    # Rettungsdienst: keine Feuerwehr, nur RTW/NEF über die Leitstelle (rd = Bedarf, siehe rd_bedarf).
-    # Eigene Regeln in den Raumeinstellungen können Feuerwehr dazunehmen (z. B. First Responder).
-    'RD 1': dict(gruppe='Rettungsdienst', name='Notfall ohne Notarzt',
-                 beschreibung='Internistischer Notfall, Sturz, Atemnot, Krampfanfall', meldungen=('Rettungsdienst',),
-                 rd={'RTW': 1}, alarm=''),
-    'RD 2': dict(gruppe='Rettungsdienst', name='Notfall mit Notarzt',
-                 beschreibung='Reanimation, Schlaganfall, Bewusstlosigkeit, schwere Verletzung',
-                 meldungen=('Rettungsdienst',), rd={'RTW': 1, 'NEF': 1}, alarm=''),
     # MANV und sonstige Lagen
     'MANV 1': dict(gruppe='MANV / Sonstiges', name='MANV bis 10 Betroffene', beschreibung='Massenanfall von Verletzten',
                    meldungen=('Rettungsdienst',),
@@ -171,6 +163,22 @@ STICHWORTE = {
                     alarm='LZ3: 1 ELW 2, 1 KdoW, 2 KRAD; LZ6: 1 KdoW Drohne; LZ1 oder LZ6: 1 ELW 1'),
 }
 
+# Rettungsdienst nach den Einsatzstichwörtern des Rhein-Erft-Kreises (Rettungsdienstbedarfsplan, Anlage 01
+# „Einsatzstichwörter Rettungsdienst“, Stand April 2016): je Notfallart Stufe 1 ohne Notarztindikation (RTW) und
+# Stufe 2 mit Notarztindikation (RTW + NEF). Keine Feuerwehr, nur RTW/NEF über die Leitstelle (rd = Bedarf, siehe
+# rd_bedarf); eigene Regeln in den Raumeinstellungen können Feuerwehr dazunehmen (z. B. First Responder).
+RD_ARTEN = (
+    ('INTERN', 'Internistischer Notfall', 'Atemnot, Brustschmerz, Krampfanfall, Unterzucker, Bewusstlosigkeit'),
+    ('CHRG', 'Chirurgischer Notfall', 'Sturz, Schnittverletzung, Knochenbruch, Sturz aus Höhe'),
+    ('GYN', 'Gynäkologischer Notfall', 'Einsetzende Geburt, Komplikation in der Schwangerschaft'),
+    ('KIND', 'Kindernotfall', 'Verletztes oder erkranktes Kind'),
+)
+for _code, _name, _beispiele in RD_ARTEN:
+    STICHWORTE[f'{_code} 1'] = dict(gruppe='Rettungsdienst', name=f'{_name} ohne Notarzt', beschreibung=_beispiele,
+                                    meldungen=('Rettungsdienst',), rd={'RTW': 1}, alarm='')
+    STICHWORTE[f'{_code} 2'] = dict(gruppe='Rettungsdienst', name=f'{_name} mit Notarzt', beschreibung=_beispiele,
+                                    meldungen=('Rettungsdienst',), rd={'RTW': 1, 'NEF': 1}, alarm='')
+
 # Stufen je Familie; „ab B 2“ heißt: B 2 und alle höheren Stufen derselben Familie.
 FAMILIEN = (
     ('B 1', 'B 2', 'B 2 Y', 'B 3', 'B 4'),
@@ -178,7 +186,7 @@ FAMILIEN = (
     ('VEG 1', 'VEG 2', 'VEG 3'),
     ('ABC 1', 'ABC 2', 'ABC 3'),
     ('MANV 1', 'MANV 2'),
-    ('RD 1', 'RD 2'),
+    *((f'{code} 1', f'{code} 2') for code, _, _ in RD_ARTEN),
 )
 
 # Besondere Regelungen (Abschnitt 8): (Name, ab Stichworten, Einheit, Typen, Anzahl). Sie gelten mindestens –
@@ -194,7 +202,8 @@ PRESSE_AB = ('B 3', 'VEG 3', 'TH 3', 'ABC 3', 'MANV 2')
 ALT = {
     'F1': 'B 1', 'F2': 'B 2', 'F2Y': 'B 2 Y', 'F3': 'B 3', 'F4': 'B 4', 'TH': 'TH 1', 'THY': 'TH Y',
     'VU': 'TH 1', 'F': 'B 1', 'BMA': 'BMA', 'GAS': 'ABC 1', 'THWASSERSCHADEN': 'TH Wasser', 'THOEL': 'TH Öl',
-    'RD': 'RD 1',  # Rettungsdienst bis Version 6 ohne Stufe
+    # Rettungsdienst bis Version 6 ohne Stufe, kurz danach RD 1/RD 2
+    'RD': 'INTERN 1', 'RD1': 'INTERN 1', 'RD2': 'INTERN 2',
 }
 
 # ------------------------------------------------------------------ Einsatzbereiche
@@ -401,7 +410,7 @@ def regeln(stichwort, eigene=()):
 
 
 # Rettungsdienst (game/flotte.py: Einheit RD mit RTW und NEF), wenn die AAO ihn „über die Leitstelle“ verlangt:
-# bei Menschenleben in Gefahr mit Notarzt, beim MANV alles, was da ist; RD 1/RD 2 nennen ihren Bedarf selbst (rd).
+# bei Menschenleben in Gefahr mit Notarzt, beim MANV alles, was da ist; INTERN 1 … KIND 2 nennen ihren Bedarf (rd).
 RD_EINHEIT = 'RD'
 RD_MANV = {'RTW': 3, 'NEF': 1}
 RD_MIG = {'RTW': 1, 'NEF': 1}

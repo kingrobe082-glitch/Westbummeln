@@ -119,7 +119,10 @@ DLK_BONUS = 1.4  # Brandbekämpfung mit Drehleiter vor Ort geht so viel schnelle
 AI_INCIDENT_TYPES = einsaetze.ki_typen()
 # Raumeinstellung „Stichworte“: Faktor auf die Häufigkeit, mit der die KI-Leitstelle ein Stichwort erzeugt.
 STICHWORT_FAKTOREN = (0, 0.5, 1, 2, 4)  # aus, selten, normal, oft, sehr oft
-RD_STICHWORT = 'RD'  # reine Rettungsdienst-Einsätze ohne AAO-Stichwort (bis Version 6; jetzt RD 1/RD 2)
+RD_STICHWORT = 'RD'  # reine Rettungsdienst-Einsätze ohne AAO-Stichwort (bis Version 6)
+# Alte Schalter für Rettungsdienst-Einsätze in den Raumeinstellungen: 'RD' (bis Version 6) für alle, kurz danach
+# 'RD 1'/'RD 2' je Stufe. Sie gelten für die Stichwörter des Rhein-Erft-Kreises (INTERN 1 … KIND 2) weiter.
+RD_ALT = (RD_STICHWORT, 'RD 1', 'RD 2')
 
 
 def ki_stichwort(title):
@@ -127,13 +130,31 @@ def ki_stichwort(title):
     return aao.stichwort_aus_titel(title) or RD_STICHWORT
 
 
+def _rd_alt(faktoren, key):
+    """Wert eines alten RD-Schalters für ein RD-Stichwort ('INTERN 2' → 'RD 2', sonst 'RD'), sonst None."""
+    if aao.STICHWORTE.get(key, {}).get('gruppe') != 'Rettungsdienst':
+        return None
+    for alt in (f'RD {key[-1]}', RD_STICHWORT):
+        if alt in faktoren:
+            return faktoren[alt]
+    return None
+
+
 def stichwort_faktor(faktoren, key):
-    """Häufigkeit eines Stichworts aus den Raumeinstellungen; das alte „RD“ (bis Version 6) gilt für RD 1 und RD 2."""
+    """Häufigkeit eines Stichworts aus den Raumeinstellungen; alte RD-Schalter gelten für die RD-Stichwörter."""
     if key in faktoren:
         return faktoren[key]
-    if key.startswith('RD ') and RD_STICHWORT in faktoren:
-        return faktoren[RD_STICHWORT]
-    return 1
+    alt = _rd_alt(faktoren, key)
+    return 1 if alt is None else alt
+
+
+def rd_faktoren_umstellen(faktoren):
+    """Gespeicherte Faktoren mit alten RD-Schaltern auf die RD-Stichwörter umstellen (neue Kopie)."""
+    neu = {k: f for k, f in faktoren.items() if k not in RD_ALT}
+    for key in aao.STICHWORTE:
+        if key not in neu and (alt := _rd_alt(faktoren, key)) is not None:
+            neu[key] = alt
+    return neu
 
 
 def ki_stichworte():
@@ -1442,7 +1463,7 @@ def snapshot(r, now=None, fleet_rev=None):
         'discord_alarm': bool(r.get('discord_alarm_webhook')),
         'channels': r['channels'],
         'aao_eigen': r.get('aao', {}),
-        'stichwort_faktor': r.get('stichwort_faktor', {}),
+        'stichwort_faktor': rd_faktoren_umstellen(r.get('stichwort_faktor', {})),
         'einsatz_pause': bool(r.get('einsatz_pause')),
         'ki_leitstelle': r.get('ki_leitstelle', True), 'ki_gf': r.get('ki_gf', True), 'ki_stufe': ki_stufe(r),
         'ki_nach_spielern': r.get('ki_nach_spielern', KI_NACH_SPIELERN),
@@ -1582,6 +1603,8 @@ def _settings(r, pid, data, now):
         erlaubt = {entry['key'] for entry in ki_stichworte()}
         neu = {}
         for key, faktor in faktoren.items():
+            if key in RD_ALT:
+                continue  # alter Schalter aus einem gespeicherten Raum; die RD-Stichwörter stehen einzeln dabei
             if key not in erlaubt:
                 raise ValueError(f'Unbekanntes Stichwort „{str(key)[:20]}“')
             if isinstance(faktor, bool) or faktor not in STICHWORT_FAKTOREN:

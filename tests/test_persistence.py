@@ -292,17 +292,17 @@ def ki_verlauf(r, start, seconds):
 
 
 def test_room_with_ai_incidents_is_saved_and_continues_the_same_way():
-    r = ki_room(seed=11)
+    r = ki_room(seed=12)
     assert any(i['creator'] == 'KI-Leitstelle' for i in r['incidents'])
     json.loads(persistence.dumps(T + 120))  # nichts im Raum, das JSON nicht kann
     code = r['code']
     assert restart(T + 120 + DOWN) == 1
     restored = rooms.rooms[code]
-    assert restored['ai_seed'] == 11
+    assert restored['ai_seed'] == 12
     after_restart = ki_verlauf(restored, T + 120 + DOWN, 300)
     # Derselbe Raum ohne Neustart (eigener Speicherstand) legt dieselben Einsätze an.
     rooms.rooms.clear()
-    reference = ki_verlauf(ki_room(seed=11), T + 120, 300)
+    reference = ki_verlauf(ki_room(seed=12), T + 120, 300)
     assert after_restart == reference and len(reference) > 2
 
 
