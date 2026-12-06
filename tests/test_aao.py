@@ -413,6 +413,28 @@ def test_spielerfahrzeug_wird_bevorzugt():
     assert [x['id'] for x in v['fahrzeuge']] == ['LZ4-LF20KatS-1']
 
 
+def test_spielerfahrzeug_aus_anderem_lz_kommt_vor_dem_eigenen():
+    r, ls = aao_raum()
+    gf = join(r, 2, 'Ben')
+    act(r, gf, 2, 'claim', vehicle='LZ1-HLF20-1')
+    v = vorschlag(r, ls, 'B 1', 'Flurstraße')  # zuständig LZ 4
+    assert [(x['id'], x['status']) for x in v['fahrzeuge']] == [('LZ1-HLF20-1', 'ersatz')]
+    assert v['fahrzeuge'][0]['hinweis'].startswith('Spielerfahrzeug')
+
+
+def test_spielerfahrzeuge_besetzen_die_passenden_plaetze():
+    r, ls = aao_raum()
+    for konto, (name, fahrzeug) in enumerate([('Ben', 'LZ3-LF20-1'), ('Cleo', 'LZ6-DLK129-LF-1')], start=2):
+        act(r, join(r, konto, name), konto, 'claim', vehicle=fahrzeug)
+    v = vorschlag(r, ls, 'B 2', 'Marktplatz')
+    ids = [x['id'] for x in v['fahrzeuge'] if not x['optional']]
+    assert 'LZ3-LF20-1' in ids and 'LZ6-DLK129-LF-1' in ids
+    regel = {x['id']: x['regel'] for x in v['fahrzeuge']}
+    assert 'DLK' in regel['LZ6-DLK129-LF-1'] and 'LF' in regel['LZ3-LF20-1']
+    # Die übrigen Plätze füllt die AAO wie gewohnt; nichts doppelt.
+    assert len(ids) == len(set(ids)) and v['fehlt'] == []
+
+
 def test_leitstelle_darf_aao_mit_ki_besatzung_alarmieren_im_mehrspieler():
     r, ls = aao_raum()
     gf = join(r, 2, 'Ben')

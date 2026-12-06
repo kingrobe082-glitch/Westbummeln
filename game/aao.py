@@ -535,7 +535,8 @@ def vorschlag(stichwort, fahrzeuge, *, ort=None, pos=None, frei=lambda v: True, 
 
     fahrzeuge: alle Fahrzeuge (dicts mit id, typ/kind, einheit/unit, base). frei(v): alarmierbar?
     bereits: IDs, die schon am Einsatz sind; sie füllen ihre Plätze (Hochstufen alarmiert nur die Differenz).
-    bevorzugt(v): bei gleicher Eignung zuerst (z. B. Spielerfahrzeuge).
+    bevorzugt(v): Spielerfahrzeuge. Sie bekommen zuerst einen Platz, auf den sie passen – auch aus einer anderen
+    Einheit oder als gleichwertiger Typ (Ersatz) –, erst danach füllt die AAO die übrigen Plätze.
     rd: Rettungsdienst {'RTW': n, 'NEF': m}. Gibt es RD-Fahrzeuge, ersetzen sie die Funkmeldung „Rettungsdienst“.
 
     Ergebnis: {'stichwort', 'zustaendig', 'nachbar', 'fahrzeuge': [{id, call, typ, einheit, status, regel,
@@ -588,33 +589,36 @@ def vorschlag(stichwort, fahrzeuge, *, ort=None, pos=None, frei=lambda v: True, 
 
     fehlt = []
 
-    def waehle(slot, bis_rang=9):
-        """Bestes freies Fahrzeug für einen Platz: (Fahrzeug, Hinweis) oder (None, Grund).
+    def rang(v, slot):
+        """Eignung eines Fahrzeugs für einen Platz (kleiner = besser), None = passt nicht.
 
         Rang 0: verlangte Einheit und Typ; 1: zuständiger LZ mit gleichwertigem Fahrzeug; 2: Typ aus anderer
-        Einheit; 3/4: gleichwertig aus der Einheit bzw. von anderswo. bis_rang begrenzt die Suche."""
+        Einheit; 3/4: gleichwertig aus der Einheit bzw. von anderswo."""
         heim = slot['einheiten']
         gleich = {_norm(t) for n in slot['norm'] for t in _GLEICH.get(n, ())} - set(slot['norm'])
+        e, t = einheit_von(v), _norm(typ_von(v))
+        if e in heim and t in slot['norm']:
+            return 0
+        if slot.get('zustaendig') and e in heim and t in gleich:
+            return 1  # zuständiger LZ mit gleichwertigem Fahrzeug rückt selbst aus
+        if t in slot['norm']:
+            return 2
+        if e in heim and t in gleich:
+            return 3
+        if t in gleich:
+            return 4
+        return None
 
-        def rang(v):
-            e, t = einheit_von(v), _norm(typ_von(v))
-            if e in heim and t in slot['norm']:
-                return 0
-            if slot['zustaendig'] and e in heim and t in gleich:
-                return 1  # zuständiger LZ mit gleichwertigem Fahrzeug rückt selbst aus
-            if t in slot['norm']:
-                return 2
-            if e in heim and t in gleich:
-                return 3
-            if t in gleich:
-                return 4
-            return None
+    def waehle(slot, bis_rang=9):
+        """Bestes freies Fahrzeug für einen Platz: (Fahrzeug, Hinweis) oder (None, Grund). bis_rang begrenzt
+        die Suche (siehe rang)."""
+        heim = slot['einheiten']
 
         kandidaten = []
         for v in fahrzeuge:
             if v['id'] in used or not frei(v):
                 continue
-            rg = rang(v)
+            rg = rang(v, slot)
             if rg is None or rg > bis_rang:
                 continue
             e = einheit_von(v)
@@ -638,7 +642,20 @@ def vorschlag(stichwort, fahrzeuge, *, ort=None, pos=None, frei=lambda v: True, 
             return v, ''
         return v, f'Ersatz für {slot["regel"]} ({grund})'
 
-    # 2. Freie Plätze füllen: erst alle mit Fahrzeugen der eigenen Einheit, dann Ersatz. So nimmt ein Ersatz
+    # 2. Spielerfahrzeuge zuerst: das nächste zuerst, jeweils auf den Platz, auf den es am besten passt
+    #    (Pflicht vor „bei Bedarf“). Ein Spieler soll mitfahren, statt dass die KI-Besatzung ausrückt.
+    if bevorzugt:
+        spieler = [v for v in fahrzeuge if v['id'] not in used and frei(v) and bevorzugt(v)]
+        spieler.sort(key=lambda v: (_dist(v['base'], target) if v.get('base') and target else 0, v['id']))
+        for v in spieler:
+            passend = [(rg, s['optional'], i, s) for i, s in enumerate(offen) if (rg := rang(v, s)) is not None]
+            if not passend:
+                continue
+            rg, _, _, slot = min(passend, key=lambda x: x[:3])
+            offen.remove(slot)
+            entry(v, slot, 'neu' if rg == 0 else 'ersatz', '' if rg == 0 else f'Spielerfahrzeug für {slot["regel"]}')
+
+    # 3. Freie Plätze füllen: erst alle mit Fahrzeugen der eigenen Einheit, dann Ersatz. So nimmt ein Ersatz
     #    keinem späteren Platz das eigene Fahrzeug weg.
     rest = []
     for slot in offen:
@@ -654,7 +671,7 @@ def vorschlag(stichwort, fahrzeuge, *, ort=None, pos=None, frei=lambda v: True, 
         else:
             fehlt.append({'regel': slot['regel'], 'hinweis': hinweis, 'optional': slot['optional']})
 
-    # 3. „alle“: die übrigen Fahrzeuge der Einheit.
+    # 4. „alle“: die übrigen Fahrzeuge der Einheit.
     for einheit, r in alle_einheiten:
         slot = {'regel': f'{kurz(einheit)}: alle Fahrzeuge', 'optional': r['optional'], 'bedingung': r['bedingung']}
         for v in fahrzeuge:
@@ -668,7 +685,7 @@ def vorschlag(stichwort, fahrzeuge, *, ort=None, pos=None, frei=lambda v: True, 
                     fehlt.append({'regel': f'{kurz(einheit)}: {typ_von(v)}', 'hinweis': 'nicht frei',
                                   'optional': r['optional']})
 
-    # 4. Abrollbehälter nur mit WLF (besondere Regelung): je AB ein WLF, bevorzugt aus derselben Einheit.
+    # 5. Abrollbehälter nur mit WLF (besondere Regelung): je AB ein WLF, bevorzugt aus derselben Einheit.
     pflicht = [x for x in ergebnis if not x['optional']]
     for einheit in sorted({x['einheit'] for x in pflicht}):
         abs_ = sum(1 for x in pflicht if x['einheit'] == einheit and _norm(x['typ']).startswith('ab'))
