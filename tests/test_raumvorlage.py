@@ -71,7 +71,9 @@ def test_export_enthaelt_raumeinstellungen(player):
     assert data['konto']['raumeinstellungen'] == {'weather': 'Nebel'}
 
 
-def test_alter_rd_schalter_wird_auf_rd_1_und_rd_2_verteilt():
+def test_alte_rd_schalter_werden_auf_die_rd_stichwoerter_verteilt():
     r = engine.new_room('A')
-    assert raumvorlage.anwenden(r, {'stichwort_faktor': {'RD': 0, 'B 1': 2}})
-    assert r['stichwort_faktor'] == {'RD 1': 0, 'RD 2': 0, 'B 1': 2}
+    assert raumvorlage.anwenden(r, {'stichwort_faktor': {'RD': 0, 'RD 2': 2, 'B 1': 2}})
+    rd = {k: f for k, f in r['stichwort_faktor'].items() if k != 'B 1'}
+    assert rd == {'INTERN 1': 0, 'CHRG 1': 0, 'GYN 1': 0, 'KIND 1': 0,
+                  'INTERN 2': 2, 'CHRG 2': 2, 'GYN 2': 2, 'KIND 2': 2}

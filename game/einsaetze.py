@@ -5,7 +5,8 @@ eigene Stichwörter der Leitstelle ordnet `einordnen` über Schlüsselwörter zu
 
 Die Stichwörter folgen der AAO (game/aao.py): Der Titel beginnt mit dem AAO-Stichwort ('B 2 Y · …'); die AAO
 bestimmt die Alarmierung der Feuerwehr, die Einsatzart Kartenbild, Dauer und den Bedarf für die KI mit
-Spielerfahrzeugen. Reine RD-Einsätze laufen unter RD 1 (RTW) und RD 2 (RTW mit Notarzt).
+Spielerfahrzeugen. Reine RD-Einsätze laufen unter den Stichwörtern des Rhein-Erft-Kreises: INTERN, CHRG, GYN,
+KIND, jeweils 1 (RTW) oder 2 (RTW mit Notarzt).
 
 Bedarf je Einsatzart: fw = Löschfahrzeuge (HLF/LF), dlk = Drehleiter, rtw/nef = Rettungsdienst.
 dauer: Faktor auf das Arbeitstempo (größer = schneller fertig). feuer: Brandgröße 0–3 für die Karte.
@@ -46,14 +47,22 @@ KATALOG = {
     'vu_p': ('TH 2 · VU P-Klemmt (Person eingeklemmt)', 'vu', GROSS, '🚑', {'fw': 4, 'rtw': 2, 'nef': 1}, 0.6, 0, 1),
     'abc': ('ABC 2 · Gefahrgutunfall', 'th', GROSS, '☣️', {'fw': 3, 'rtw': 1}, 0.6, 0, .15),
     'manv': ('MANV 1 · Busunfall', 'vu', GROSS, '🚌', {'fw': 2, 'rtw': 3, 'nef': 1}, 0.6, 0, .15),
-    # Rettungsdienst: RD 1 ohne, RD 2 mit Notarzt
-    'rd_int': ('RD 1 · Internistischer Notfall', 'rd', KLEIN, '❤️', {'rtw': 1}, 2.0, 0, 3),
-    'rd_sturz': ('RD 1 · Sturzverletzung', 'rd', KLEIN, '🩹', {'rtw': 1}, 2.0, 0, 2),
-    'rd_atem': ('RD 1 · Atemnot', 'rd', KLEIN, '🫁', {'rtw': 1}, 2.0, 0, 2),
-    'rd_krampf': ('RD 1 · Krampfanfall', 'rd', KLEIN, '⚡', {'rtw': 1}, 2.0, 0, 1),
-    'rd_na': ('RD 2 · Notfall mit Notarzt', 'rd', MITTEL, '⚕️', {'rtw': 1, 'nef': 1}, 1.4, 0, 2),
-    'rd_rea': ('RD 2 · Reanimation', 'rd', MITTEL, '💓', {'rtw': 1, 'nef': 1}, 1.2, 0, 1),
-    'rd_schlag': ('RD 2 · Schlaganfall', 'rd', MITTEL, '🧠', {'rtw': 1, 'nef': 1}, 1.4, 0, 1),
+    # Rettungsdienst (Stichwörter Rhein-Erft-Kreis): Stufe 1 ohne, Stufe 2 mit Notarzt
+    'rd_int': ('INTERN 1 · Internistischer Notfall', 'rd', KLEIN, '❤️', {'rtw': 1}, 2.0, 0, 3),
+    'rd_atem': ('INTERN 1 · Atemnot', 'rd', KLEIN, '🫁', {'rtw': 1}, 2.0, 0, 2),
+    'rd_krampf': ('INTERN 1 · Krampfanfall', 'rd', KLEIN, '⚡', {'rtw': 1}, 2.0, 0, 1),
+    'rd_zucker': ('INTERN 1 · Unterzuckerung', 'rd', KLEIN, '🍬', {'rtw': 1}, 2.2, 0, 1),
+    'rd_na': ('INTERN 2 · Bewusstlose Person', 'rd', MITTEL, '⚕️', {'rtw': 1, 'nef': 1}, 1.4, 0, 1.5),
+    'rd_brust': ('INTERN 2 · Brustschmerz', 'rd', MITTEL, '💔', {'rtw': 1, 'nef': 1}, 1.4, 0, 1.5),
+    'rd_rea': ('INTERN 2 · Reanimation', 'rd', MITTEL, '💓', {'rtw': 1, 'nef': 1}, 1.2, 0, 1),
+    'rd_schlag': ('INTERN 2 · Schlaganfall', 'rd', MITTEL, '🧠', {'rtw': 1, 'nef': 1}, 1.4, 0, 1),
+    'rd_sturz': ('CHRG 1 · Sturzverletzung', 'rd', KLEIN, '🩹', {'rtw': 1}, 2.0, 0, 2),
+    'rd_schnitt': ('CHRG 1 · Schnittverletzung', 'rd', KLEIN, '🩸', {'rtw': 1}, 2.2, 0, 1),
+    'rd_trauma': ('CHRG 2 · Sturz aus großer Höhe', 'rd', MITTEL, '🧗', {'rtw': 1, 'nef': 1}, 1.2, 0, .7),
+    'rd_geburt': ('GYN 1 · Einsetzende Geburt', 'rd', KLEIN, '🤰', {'rtw': 1}, 1.8, 0, .5),
+    'rd_gyn': ('GYN 2 · Blutung in der Schwangerschaft', 'rd', MITTEL, '🚼', {'rtw': 1, 'nef': 1}, 1.4, 0, .3),
+    'rd_kind': ('KIND 1 · Verletztes Kind', 'rd', KLEIN, '🧸', {'rtw': 1}, 2.0, 0, 1),
+    'rd_kind_na': ('KIND 2 · Kind mit Atemnot', 'rd', MITTEL, '👶', {'rtw': 1, 'nef': 1}, 1.4, 0, .5),
     'sonstig': ('TH 1 · Hilfeleistung', 'th', KLEIN, '❗', {'fw': 1}, 1.8, 0, 0),
 }
 # Stichwörter von vor der AAO (gespeicherte Räume, Version 5): alter Titel → Einsatzart.
@@ -65,8 +74,11 @@ ALTE_TITEL = {
     'VU · mit Patient': 'vu', 'VU · ohne Patient': 'vu_ohne', 'F2 · Gebäudebrand': 'gebaeude',
     'F2 · Gebäudebrand MiG (Menschenleben in Gefahr)': 'gebaeude_mig', 'F3 · Dachstuhlbrand': 'dachstuhl',
     'VU · P-Klemmt (Person eingeklemmt)': 'vu_p', 'TH · Hilfeleistung': 'sonstig',
-    # Rettungsdienst bis Version 6 ohne Stufe
+    # Rettungsdienst bis Version 6 ohne Stufe, kurz danach RD 1/RD 2
     'RD · Internistischer Notfall': 'rd_int', 'RD · Sturzverletzung': 'rd_sturz', 'RD · Notfall mit Notarzt': 'rd_na',
+    'RD 1 · Internistischer Notfall': 'rd_int', 'RD 1 · Sturzverletzung': 'rd_sturz', 'RD 1 · Atemnot': 'rd_atem',
+    'RD 1 · Krampfanfall': 'rd_krampf', 'RD 2 · Notfall mit Notarzt': 'rd_na', 'RD 2 · Reanimation': 'rd_rea',
+    'RD 2 · Schlaganfall': 'rd_schlag',
 }
 # Einsatzart zu einem AAO-Stichwort, wenn das Meldebild nichts Genaueres hergibt.
 AAO_ART = {
@@ -75,7 +87,9 @@ AAO_ART = {
     'TH 1': 'sonstig', 'TH 2': 'vu_p', 'TH Y': 'vu_p', 'TH 3': 'vu_p', 'TH Öl': 'oel', 'TH Wasser': 'wasser',
     'TH Sturm': 'baum', 'TH Tier': 'tier', 'TH Bahn': 'vu_p', 'TH Drohne': 'sonstig', 'TH Strom': 'sonstig',
     'ABC 1': 'gas', 'ABC 2': 'abc', 'ABC 3': 'abc', 'MANV 1': 'manv', 'MANV 2': 'manv', 'Verpflegung': 'sonstig',
-    'Nachschub': 'sonstig', 'Führung': 'sonstig', 'RD 1': 'rd_int', 'RD 2': 'rd_na',
+    'Nachschub': 'sonstig', 'Führung': 'sonstig',
+    'INTERN 1': 'rd_int', 'INTERN 2': 'rd_na', 'CHRG 1': 'rd_sturz', 'CHRG 2': 'rd_trauma',
+    'GYN 1': 'rd_geburt', 'GYN 2': 'rd_gyn', 'KIND 1': 'rd_kind', 'KIND 2': 'rd_kind_na',
 }
 # Bei diesen Stichwörtern gilt immer AAO_ART (Menschenleben, viele Verletzte, Gefahrgut): Das Meldebild
 # („Kellerbrand“, „Busunfall“) soll die Lage nicht kleiner machen.
@@ -92,6 +106,7 @@ REGELN = [
     (r'\bmig\b|menschenleben|person(en)? in gefahr|eingeschlossen|vermisst', 'gebaeude_mig'),
     (r'\bbma\b|brandmelde', 'bma'),
     (r'rauchmelder|heimrauch', 'rauchmelder'),
+    (r'geburt|entbindung|blasensprung|\bwehen\b|schwanger', 'rd_geburt'),
     (r'wasser|rohrbruch', 'wasser'),
     (r'dachstuhl|\bf\s*[34]\b|gro(ss|ß)brand|\bb\s*[34]\b', 'dachstuhl'),
     (r'geb(ä|ae)ude|wohnung|haus(brand)?\b|kellerbrand|zimmer|\bf\s*2\b(?!.*(pkw|fahrzeug|kfz|auto))', 'gebaeude'),
@@ -101,18 +116,24 @@ REGELN = [
     (r'(ö|oe)l', 'oel'),
     (r'katze|\btier|pferd|\bhund|vogel', 'tier'),
     (r'baum|ast\b|sturm', 'baum'),
-    (r'\bp\s*t(ü|ue)r|person.*t(ü|ue)r|hilflose person', 'p_tuer'),
-    (r't(ü|ue)r', 'tuer'),
+    # Tür, aber nicht „gestürzt“/„abgestürzt“
+    (r'\bp\s*t(ü|ue)r|person.*t(ü|ue)r(?!z)|hilflose person', 'p_tuer'),
+    (r't(ü|ue)r(?!z)', 'tuer'),
     (r'trage', 'trage'),
     (r'\brea\b|reanimation|herzstillstand|kreislaufstillstand', 'rd_rea'),
     (r'schlaganfall|apoplex|\bstroke\b', 'rd_schlag'),
+    (r'brustschmerz|herzinfarkt|\bacs\b|stenokard', 'rd_brust'),
     (r'notarzt|\bnef\b|bewusstlos', 'rd_na'),
+    (r'absturz|aus (gro(ss|ß)er )?h(ö|oe)he|polytrauma|schwer verletzt', 'rd_trauma'),
     (r'sturz|gest(ü|ue)rzt', 'rd_sturz'),
+    (r'schnitt|platzwunde|blutend', 'rd_schnitt'),
     (r'atemnot|luftnot|asthma', 'rd_atem'),
     (r'krampf|epilep', 'rd_krampf'),
+    (r'unterzucker|hypoglyk|diabet', 'rd_zucker'),
     (r'\brd\b|internist|atemnot|brustschmerz|notfall|rettungsdienst', 'rd_int'),
     (r'gas', 'gas'),
     (r'brand|feuer|\bf\s*1\b|\bb\s*1\b|rauch', 'klein'),
+    (r'\bkind|s(ä|ae)ugling|\bbaby', 'rd_kind'),  # zuletzt: „Brand im Kindergarten“ bleibt ein Brand
 ]
 
 
