@@ -211,10 +211,12 @@ ALT = {
 # Zuständiger LZ und Nachbar-LZ je Einsatzort: die zwei Löschzüge mit der kürzesten Fahrzeit über das
 # Straßennetz (Fahrzeit nach Straßenart aus PR #42, Wachen-Standorte aus game/flotte.py: LZ 1 Mitte am Gebäude
 # „Freiwillige Feuerwehr“, LZ 5 West an der gedruckten „LZ1“-Wache usw.). Neu berechnen mit
-# `python tools/einsatzbereiche.py`. LZ 5 (Vegetation, ganz im Westen) ist für keinen Ort der Liste am schnellsten.
+# `python tools/einsatzbereiche.py`. Ausgleich: Jeder LZ hat mindestens drei Orte; ein LZ mit zu wenigen
+# übernimmt Orte, bei denen er höchstens 1,5 s langsamer ist (LZ 5 West: Marktplatz, Waldstraße, Am Rathauspark,
+# dort ist LZ 1 Nachbar).
 EINSATZBEREICHE = {
-    'Hauptstraße': ('LZ1', 'LZ2'), 'Marktplatz': ('LZ1', 'LZ2'), 'Schulstraße': ('LZ6', 'LZ4'),
-    'Waldstraße': ('LZ1', 'LZ2'), 'Dorfstraße': ('LZ3', 'LZ6'), 'Nelkenweg': ('LZ6', 'LZ2'),
+    'Hauptstraße': ('LZ1', 'LZ2'), 'Marktplatz': ('LZ5', 'LZ1'), 'Schulstraße': ('LZ6', 'LZ4'),
+    'Waldstraße': ('LZ5', 'LZ1'), 'Dorfstraße': ('LZ3', 'LZ6'), 'Nelkenweg': ('LZ6', 'LZ2'),
     'Mathias-Berg-Straße': ('LZ6', 'LZ2'), 'Robin-Hof-Straße': ('LZ3', 'LZ6'), 'Werkstraße': ('LZ3', 'LZ6'),
     'Buchenstraße': ('LZ6', 'LZ3'), 'Eichenstraße': ('LZ4', 'LZ1'), 'Bachstraße': ('LZ3', 'LZ1'),
     'Flurstraße': ('LZ4', 'LZ6'), 'Tannenweg': ('LZ4', 'LZ6'), 'Ahornallee': ('LZ6', 'LZ4'),
@@ -224,7 +226,7 @@ EINSATZBEREICHE = {
     'Uferstraße': ('LZ3', 'LZ1'), 'Mühlenweg': ('LZ3', 'LZ6'), 'Gartenweg': ('LZ3', 'LZ6'),
     'Wiesenstraße': ('LZ3', 'LZ6'), 'Bummelbachweg': ('LZ3', 'LZ6'), 'Dorflick': ('LZ3', 'LZ6'),
     'Bürgerstraße': ('LZ3', 'LZ6'), 'Forstweg': ('LZ4', 'LZ1'), 'Feldweg': ('LZ4', 'LZ6'),
-    'Am Rathauspark': ('LZ1', 'LZ2'), 'Erlenstraße': ('LZ6', 'LZ3'),
+    'Am Rathauspark': ('LZ5', 'LZ1'), 'Erlenstraße': ('LZ6', 'LZ3'),
 }
 
 # Merkmale der Einsatzorte für die KI (VEG nur an Feld/Wald). Eine Bahnstrecke gibt es auf der Karte nicht,
