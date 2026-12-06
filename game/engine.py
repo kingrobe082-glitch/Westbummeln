@@ -361,8 +361,13 @@ HAEUFIGKEIT_NAME = dict(zip(EINSATZ_HAEUFIGKEITEN, ('sehr selten', 'selten', 'no
                             strict=True))
 
 
+KI_NACH_SPIELERN = True  # Standard für neue Räume; Raumeinstellung „ki_nach_spielern“
+
+
 def ki_stufe(r):
-    """'voll', 'schwach' oder 'aus' – nach Zahl der Spieler im Raum."""
+    """'voll', 'schwach' oder 'aus' – nach Zahl der Spieler im Raum (abschaltbar: dann immer 'voll')."""
+    if not r.get('ki_nach_spielern', KI_NACH_SPIELERN):
+        return 'voll'
     n = len(r['players'])
     if n >= KI_AUS_AB:
         return 'aus'
@@ -1431,6 +1436,7 @@ def snapshot(r, now=None, fleet_rev=None):
         'stichwort_faktor': r.get('stichwort_faktor', {}),
         'einsatz_pause': bool(r.get('einsatz_pause')),
         'ki_leitstelle': r.get('ki_leitstelle', True), 'ki_gf': r.get('ki_gf', True), 'ki_stufe': ki_stufe(r),
+        'ki_nach_spielern': r.get('ki_nach_spielern', KI_NACH_SPIELERN),
         'ki_leitstelle_aktiv': ki_leitstelle_aktiv(r), 'einsatz_haeufigkeit': r.get('einsatz_haeufigkeit', 1),
         'roles': r['roles'],
         'weather': r['weather'],
@@ -1534,7 +1540,7 @@ def _settings(r, pid, data, now):
     elif kind == 'ki':
         # KI-Leitstelle und KI-Gruppenführer an/aus, Häufigkeit neuer Einsätze (Regler).
         neu = {}
-        for key in ('ki_leitstelle', 'ki_gf'):
+        for key in ('ki_leitstelle', 'ki_gf', 'ki_nach_spielern'):
             if key in data:
                 if not isinstance(data[key], bool):
                     raise ValueError('KI: an oder aus fehlt')
@@ -1548,8 +1554,10 @@ def _settings(r, pid, data, now):
             raise ValueError('KI-Einstellung fehlt')
         texte = []
         for key, an, aus in (('ki_leitstelle', 'KI-Leitstelle an', 'KI-Leitstelle aus'),
-                             ('ki_gf', 'KI-Gruppenführer an', 'KI-Gruppenführer aus')):
-            if key in neu and neu[key] != r.get(key, True):
+                             ('ki_gf', 'KI-Gruppenführer an', 'KI-Gruppenführer aus'),
+                             ('ki_nach_spielern', 'KI passt sich der Spielerzahl an',
+                              'KI immer voll, unabhängig von der Spielerzahl')):
+            if key in neu and neu[key] != r.get(key, KI_NACH_SPIELERN if key == 'ki_nach_spielern' else True):
                 r[key] = neu[key]
                 texte.append(an if neu[key] else aus)
         if 'einsatz_haeufigkeit' in neu and neu['einsatz_haeufigkeit'] != r.get('einsatz_haeufigkeit', 1):

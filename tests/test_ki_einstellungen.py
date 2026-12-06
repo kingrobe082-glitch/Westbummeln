@@ -121,3 +121,12 @@ def test_ki_einstellungen_in_der_raumvorlage():
     assert raumvorlage.anwenden(neu, daten)
     assert neu['ki_leitstelle'] is False and neu['ki_gf'] is False and neu['einsatz_haeufigkeit'] == 1.5
     assert 'ki_gf' not in raumvorlage.exportieren(raum(1)[0])
+
+
+def test_abschwaechung_nach_spielerzahl_abschaltbar():
+    r, ids = raum(5)
+    assert engine.ki_stufe(r) == 'aus'
+    act(r, ids[0], 1, 'settings', kind='ki', ki_nach_spielern=False)
+    assert engine.ki_stufe(r) == 'voll' and engine.ki_leitstelle_aktiv(r)
+    assert engine.snapshot(r, NOW)['ki_nach_spielern'] is False
+    assert raumvorlage.exportieren(r)['ki_nach_spielern'] is False

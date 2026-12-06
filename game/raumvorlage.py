@@ -25,7 +25,7 @@ def exportieren(r):
         daten['aao'] = dict(r['aao'])
     if r.get('stichwort_faktor'):
         daten['stichwort_faktor'] = dict(r['stichwort_faktor'])
-    for key in ('ki_leitstelle', 'ki_gf'):
+    for key in ('ki_leitstelle', 'ki_gf', 'ki_nach_spielern'):
         if r.get(key, True) is False:
             daten[key] = False
     if r.get('einsatz_haeufigkeit', 1) != 1:
@@ -66,7 +66,7 @@ def anwenden(r, daten):
     if faktoren and erlaubt - {k for k, f in faktoren.items() if f == 0}:
         r['stichwort_faktor'] = faktoren
         changed = True
-    for key in ('ki_leitstelle', 'ki_gf'):
+    for key in ('ki_leitstelle', 'ki_gf', 'ki_nach_spielern'):
         if isinstance(daten.get(key), bool):
             r[key] = daten[key]
             changed = True
