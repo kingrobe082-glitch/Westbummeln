@@ -78,7 +78,12 @@ def delete_account(request, data):
     """Konto nach Bestätigung endgültig löschen: alle Sitzungen, das Konto (mit allem, was per
     Fremdschlüssel daran hängt) und den Spieler in allen Räumen. Abmelden macht die View."""
     confirm_deletion(request, data)
-    user = request.user
+    erase_account(request.user)
+
+
+def erase_account(user):
+    """Konto endgültig löschen: Sitzungen, Konto (mit allem, was per Fremdschlüssel daran hängt) und
+    den Spieler in allen Räumen. Auch für Admins (moderation.konten), dort ohne Passwortbestätigung."""
     account_id = user.pk
     with transaction.atomic():
         Session.objects.filter(session_key__in=[s.session_key for s in sessions_of(account_id)]).delete()

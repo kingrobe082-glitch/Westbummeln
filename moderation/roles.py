@@ -31,6 +31,7 @@ GROUP_PERMISSIONS = {
     MODERATOR: MODERATOR_PERMISSIONS,
     ADMIN: MODERATOR_PERMISSIONS + [
         'accounts.change_user',
+        'accounts.delete_user',
         'moderation.assign_roles',
         'admin.view_logentry',
     ],

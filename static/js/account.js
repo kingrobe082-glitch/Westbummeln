@@ -26,6 +26,8 @@ function showAccount({ name, developer, staff, hasPassword, email }) {
     $('developerPanel').open = false;
     $('developerStatus').textContent = '';
     $('onlinePlayers').innerHTML = '';
+    $('kontenList').innerHTML = '';
+    $('kontenStatus').textContent = '';
   }
   if (typeof updatePrivacyPanel === 'function') updatePrivacyPanel({ name, hasPassword });
   if (typeof updateEmailForm === 'function') updateEmailForm({ name, hasPassword, email });
@@ -197,6 +199,94 @@ async function loadDeveloper() {
 }
 $('developerRefresh').onclick = loadDeveloper;
 $('developerPanel').addEventListener('toggle', loadDeveloper);
+
+// Konten verwalten (Moderation und Admins): suchen, sperren, entsperren, löschen (nur Admins).
+// Was erlaubt ist, sagt der Server je Konto (canBan, canUnban, canDelete) und prüft es beim Absenden erneut.
+const BAN_DURATIONS = [['1h', '1 Stunde'], ['1d', '1 Tag'], ['7d', '7 Tage'], ['perm', 'dauerhaft']];
+let kontenLoaded = false;
+function kontenRow(a) {
+  const pills = `<span class="pill">${esc(a.role)}</span>`
+    + (a.banned ? `<span class="pill red" title="${esc(a.banReason || '')}">gesperrt ${esc(a.banEnd)}</span>` : '')
+    + (a.self ? '<span class="pill green">du</span>' : '');
+  const info = `${esc(a.login)} · seit ${esc(a.joined || '–')} · zuletzt angemeldet ${esc(a.lastLogin || '–')}`
+    + (a.banned && a.banReason ? ` · Grund: ${esc(a.banReason)}` : '');
+  const buttons = (a.canBan ? `<button type="button" data-konto="ban">${a.banned ? 'Sperre ändern' : 'Sperren'}</button>` : '')
+    + (a.canUnban && a.banned ? '<button type="button" data-konto="unban">Entsperren</button>' : '')
+    + (a.canDelete ? '<button type="button" class="danger" data-konto="delete">Löschen</button>' : '');
+  return `<div class="onlinePlayer" data-name="${esc(a.name)}"><b>${esc(a.name)}</b> ${pills}`
+    + `<span class="small">${info}</span>`
+    + (buttons ? `<div class="kontenActions">${buttons}</div>` : '') + '</div>';
+}
+async function kontenRequest(url, options = {}) {
+  const response = await fetch(url, { cache: 'no-store', ...options });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(data.error || 'Serverfehler (' + response.status + ').');
+  return data;
+}
+async function loadKonten() {
+  const status = $('kontenStatus');
+  const query = $('kontenQuery').value.trim();
+  try {
+    const data = await kontenRequest('/konten?q=' + encodeURIComponent(query));
+    kontenLoaded = true;
+    $('kontenList').innerHTML = data.accounts.map(kontenRow).join('');
+    status.textContent = data.accounts.length
+      ? (query ? data.accounts.length + ' Treffer' : 'Zuletzt angelegte Konten') + (data.accounts.length >= 25 ? ' (die ersten 25)' : '')
+      : 'Kein Konto gefunden.';
+  } catch (error) {
+    status.textContent = error.message;
+  }
+}
+async function kontenSend(body) {
+  const status = $('kontenStatus');
+  try {
+    const data = await kontenRequest('/konten', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-CSRFToken': csrfToken() },
+      body: JSON.stringify(body)
+    });
+    await loadKonten();
+    status.textContent = data.message;
+    loadDeveloper();
+  } catch (error) {
+    status.textContent = error.message;
+  }
+}
+function kontenForm(row, action) {
+  row.querySelector('.kontenForm')?.remove();
+  const name = row.dataset.name;
+  const form = document.createElement('form');
+  form.className = 'kontenForm';
+  if (action === 'ban') {
+    form.innerHTML = `<select aria-label="Dauer der Sperre">${BAN_DURATIONS.map(([v, l]) => `<option value="${v}">${l}</option>`).join('')}</select>`
+      + '<input maxlength="500" placeholder="Grund (Pflicht)" aria-label="Grund der Sperre" required>'
+      + '<button type="submit" class="danger">Sperren</button><button type="button" data-cancel>Abbrechen</button>';
+    form.onsubmit = event => {
+      event.preventDefault();
+      kontenSend({ action: 'ban', name, duration: form.querySelector('select').value, reason: form.querySelector('input').value });
+    };
+  } else {
+    form.innerHTML = `<span class="small">Endgültig löschen, nicht rückgängig zu machen. Zur Bestätigung „${esc(name)}“ eingeben:</span>`
+      + '<input autocomplete="off" spellcheck="false" aria-label="Benutzername zur Bestätigung">'
+      + '<button type="submit" class="danger">Endgültig löschen</button><button type="button" data-cancel>Abbrechen</button>';
+    form.onsubmit = event => {
+      event.preventDefault();
+      kontenSend({ action: 'delete', name, confirm: form.querySelector('input').value });
+    };
+  }
+  form.querySelector('[data-cancel]').onclick = () => form.remove();
+  row.append(form);
+  form.querySelector('input').focus();
+}
+$('kontenList').addEventListener('click', event => {
+  const button = event.target.closest('[data-konto]');
+  if (!button) return;
+  const row = button.closest('[data-name]');
+  if (button.dataset.konto === 'unban') kontenSend({ action: 'unban', name: row.dataset.name });
+  else kontenForm(row, button.dataset.konto);
+});
+$('kontenSearch').addEventListener('submit', event => { event.preventDefault(); loadKonten(); });
+$('developerPanel').addEventListener('toggle', () => { if ($('developerPanel').open && !kontenLoaded) loadKonten(); });
 $('radioFilter').onchange = () => { if (state) render(); };
 const loginErrors = {
   cancel: 'Discord-Anmeldung abgebrochen.',

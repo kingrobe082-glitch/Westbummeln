@@ -82,6 +82,7 @@ details>summary{padding:10px 0;line-height:20px;width:fit-content;cursor:pointer
 /* Badges: Einsatzstatus und FMS */
 .pill{display:inline-block;padding:1px 6px;border:1px solid var(--line-2);border-radius:2px;font-size:11px;font-weight:600;letter-spacing:.05em;text-transform:uppercase;color:var(--muted);vertical-align:1px}
 .pill.green{border-color:var(--ok);color:var(--ok)}
+.pill.red{border-color:var(--alarm);color:#ff8a80}
 [data-fms="1"],#statuses [data-status="1"]{--fms:var(--fms1);--fms-ink:var(--fms1-ink)}
 [data-fms="2"],#statuses [data-status="2"]{--fms:var(--fms2);--fms-ink:var(--fms2-ink)}
 [data-fms="3"],#statuses [data-status="3"]{--fms:var(--fms3);--fms-ink:var(--fms3-ink)}
@@ -358,6 +359,13 @@ kbd{display:inline-block;min-width:1.6em;padding:1px 6px;border:1px solid var(--
 .onlinePlayer{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 8px;padding:6px 0;border-top:1px solid var(--line)}
 .onlinePlayer:first-child{border-top:0}
 .onlinePlayer .small{flex-basis:100%}
+.kontenTitle{margin:14px 0 4px;font-size:1rem}
+.kontenList .onlinePlayer{align-items:center}
+.kontenActions{display:flex;flex-wrap:wrap;gap:6px;flex-basis:100%}
+.kontenActions button{width:auto;padding:4px 10px}
+.kontenForm{display:flex;flex-wrap:wrap;gap:6px;align-items:center;flex-basis:100%;padding:6px 0}
+.kontenForm input,.kontenForm select{width:auto;flex:1 1 140px}
+.kontenForm button{width:auto}
 
 /* Raumeinstellungen: Stichworte (Häufigkeit für die KI-Leitstelle) */
 .settingsStichworte{max-height:50vh;overflow:auto;margin:8px 0;border-top:1px solid var(--line)}
