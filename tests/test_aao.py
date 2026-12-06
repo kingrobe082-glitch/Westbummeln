@@ -36,7 +36,8 @@ def test_alle_stichworte_aus_dem_pdf():
     assert set(aao.STICHWORTE) == {
         'B 1', 'B 2', 'B 2 Y', 'B 3', 'B 4', 'BMA', 'B Container', 'B Schiene', 'VEG 1', 'VEG 2', 'VEG 3',
         'TH 1', 'TH 2', 'TH Y', 'TH 3', 'TH Öl', 'TH Wasser', 'TH Sturm', 'TH Tier', 'TH Bahn', 'TH Drohne',
-        'TH Strom', 'ABC 1', 'ABC 2', 'ABC 3', 'MANV 1', 'MANV 2', 'Verpflegung', 'Nachschub', 'Führung'}
+        'TH Strom', 'ABC 1', 'ABC 2', 'ABC 3', 'MANV 1', 'MANV 2', 'Verpflegung', 'Nachschub', 'Führung',
+        'RD 1', 'RD 2'}
 
 
 def test_regeltext_mit_gruppe_sonderfall_und_bedingung():
@@ -289,6 +290,35 @@ def test_rettungsdienst_faehrt_bei_menschenleben_mit_statt_funkmeldung():
     assert r['radio'][-1]['message'].endswith('über die Leitstelle verständigt – Polizei.')
 
 
+@pytest.mark.parametrize('stichwort, meldebild, rd', [
+    ('RD 1', 'Sturz in der Wohnung', ['RD-RTW-3']),  # RTW 3 steht am nächsten (LZ 3 Süd)
+    ('RD 2', 'Bewusstlose Person', ['RD-NEF-1', 'RD-RTW-3']),
+    ('RD 1', 'Reanimation', ['RD-NEF-1', 'RD-RTW-3']),  # Meldebild verlangt den Notarzt, auch unter RD 1
+])
+def test_leitstelle_legt_rettungsdiensteinsatz_an(stichwort, meldebild, rd):
+    r, ls = aao_raum()
+    inc, ids, v = anlegen(r, ls, stichwort, ort='Werkstraße', meldebild=meldebild)
+    assert inc['stichwort'] == stichwort
+    assert sorted(ids) == rd and all(x['einheit'] == 'RD' for x in v['fahrzeuge'])  # keine Feuerwehr
+    assert v['meldungen'] == [] and v['fehlt'] == []
+    assert sorted(inc['assigned']) == rd
+
+
+def test_rd_stichworte_in_der_auswahl_der_leitstelle():
+    liste = {s['key']: s for s in aao.frontend_liste()}
+    assert liste['RD 1']['gruppe'] == liste['RD 2']['gruppe'] == 'Rettungsdienst'
+    assert liste['RD 2']['meldungen'] == ['Rettungsdienst']
+
+
+@pytest.mark.parametrize('title, kind', [
+    ('RD 1 · Atemnot', 'rd_atem'), ('RD 1 · Krampfanfall', 'rd_krampf'), ('RD 2 · Reanimation', 'rd_rea'),
+    ('RD 2 · Schlaganfall', 'rd_schlag'), ('RD 2 · Herzinfarkt', 'rd_na'), ('RD 1 · Bauchschmerzen', 'rd_int'),
+    ('RD 1 · Sturz von der Leiter', 'rd_sturz'),
+])
+def test_rd_meldebilder(title, kind):
+    assert einsaetze.einordnen(title) == kind
+
+
 def test_manv_alarmiert_den_ganzen_rettungsdienst():
     r, ls = aao_raum()
     v = vorschlag(r, ls, 'MANV 1')
@@ -406,7 +436,8 @@ def test_katalog_stichworte_sind_aao_stichworte():
     for kind, entry in einsaetze.KATALOG.items():
         stichwort = aao.stichwort_aus_titel(entry[0])
         if entry[1] == 'rd':
-            assert stichwort is None, kind  # reine Rettungsdienst-Einsätze: Feuerwehr nicht beteiligt
+            assert stichwort in ('RD 1', 'RD 2'), kind
+            assert aao.regeln(stichwort) == (), kind  # reine Rettungsdienst-Einsätze: Feuerwehr nicht beteiligt
         else:
             assert stichwort in aao.STICHWORTE, kind
 
@@ -428,7 +459,8 @@ def test_einsatzart_zu_aao_titeln(title, kind):
     ('VU · mit Patient', 'TH 1 · VU mit Patient'), ('VU · ohne Patient', 'TH 1 · VU ohne Patient'),
     ('VU · P-Klemmt (Person eingeklemmt)', 'TH 2 · VU P-Klemmt (Person eingeklemmt)'),
     ('F · Rauchmelder (Fehlalarm)', 'B 1 · Heimrauchmelder'), ('TH · Wasserschaden', 'TH Wasser · Wasserschaden'),
-    ('RD · Internistischer Notfall', 'RD · Internistischer Notfall'),
+    ('RD · Internistischer Notfall', 'RD 1 · Internistischer Notfall'),
+    ('RD · Notfall mit Notarzt', 'RD 2 · Notfall mit Notarzt'),
 ])
 def test_stichworte_aus_version_5_werden_umgeschrieben(alt, neu):
     inc = engine.new_incident(alt, 'Marktplatz', [.41, .65], 'Test', NOW)

@@ -69,3 +69,9 @@ def test_export_enthaelt_raumeinstellungen(player):
     player.api('settings', kind='weather', mode='manual', weather='Nebel')
     data = player.client.get('/account/export').json()
     assert data['konto']['raumeinstellungen'] == {'weather': 'Nebel'}
+
+
+def test_alter_rd_schalter_wird_auf_rd_1_und_rd_2_verteilt():
+    r = engine.new_room('A')
+    assert raumvorlage.anwenden(r, {'stichwort_faktor': {'RD': 0, 'B 1': 2}})
+    assert r['stichwort_faktor'] == {'RD 1': 0, 'RD 2': 0, 'B 1': 2}

@@ -119,12 +119,21 @@ DLK_BONUS = 1.4  # Brandbekämpfung mit Drehleiter vor Ort geht so viel schnelle
 AI_INCIDENT_TYPES = einsaetze.ki_typen()
 # Raumeinstellung „Stichworte“: Faktor auf die Häufigkeit, mit der die KI-Leitstelle ein Stichwort erzeugt.
 STICHWORT_FAKTOREN = (0, 0.5, 1, 2, 4)  # aus, selten, normal, oft, sehr oft
-RD_STICHWORT = 'RD'  # reine Rettungsdienst-Einsätze (kein AAO-Stichwort)
+RD_STICHWORT = 'RD'  # reine Rettungsdienst-Einsätze ohne AAO-Stichwort (bis Version 6; jetzt RD 1/RD 2)
 
 
 def ki_stichwort(title):
     """Stichwort eines KI-Einsatztyps für die Raumeinstellung; reine RD-Einsätze → 'RD'."""
     return aao.stichwort_aus_titel(title) or RD_STICHWORT
+
+
+def stichwort_faktor(faktoren, key):
+    """Häufigkeit eines Stichworts aus den Raumeinstellungen; das alte „RD“ (bis Version 6) gilt für RD 1 und RD 2."""
+    if key in faktoren:
+        return faktoren[key]
+    if key.startswith('RD ') and RD_STICHWORT in faktoren:
+        return faktoren[RD_STICHWORT]
+    return 1
 
 
 def ki_stichworte():
@@ -991,7 +1000,7 @@ def _ai_new_incident(r, now):
     name, x, y = rng.choice(locations)
     # Ortsbedingung der AAO: VEG nur an Feld/Wald, Schiene nur an einer Bahnstrecke (gibt es nicht).
     faktoren = r.get('stichwort_faktor', {})
-    types = [(title, weight * faktoren.get(ki_stichwort(title), 1)) for title, weight in AI_INCIDENT_TYPES
+    types = [(title, weight * stichwort_faktor(faktoren, ki_stichwort(title))) for title, weight in AI_INCIDENT_TYPES
              if aao.passt_zum_ort(aao.stichwort_aus_titel(title), name)]
     types = [t for t in types if t[1] > 0]
     if not types:

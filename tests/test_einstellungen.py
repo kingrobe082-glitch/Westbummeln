@@ -25,6 +25,9 @@ def raum():
 
 def test_alle_standardregeln_sind_gueltig():
     for key, s in aao.STICHWORTE.items():
+        if not s['alarm']:  # RD 1/RD 2: nur Rettungsdienst, keine Feuerwehr
+            assert s['rd'] and 'Rettungsdienst' in aao.meldungen(key), key
+            continue
         assert aao.pruefe_regel(s['alarm']) == s['alarm'], key
 
 
@@ -95,18 +98,18 @@ def ki_stichworte_erzeugt(r, n=200):
 
 def test_stichwortliste_deckt_alle_ki_typen_ab():
     keys = {e['key'] for e in engine.ki_stichworte()}
-    assert {'B 1', 'TH 1', 'RD', 'B 3'} <= keys
+    assert {'B 1', 'TH 1', 'RD 1', 'RD 2', 'B 3'} <= keys
     assert all(e['beispiele'] and e['gewicht'] > 0 for e in engine.ki_stichworte())
 
 
 def test_ausgeschaltete_stichworte_erzeugt_die_ki_nicht(raum):
     r, anna, ben = raum
     alle = {e['key'] for e in engine.ki_stichworte()}
-    aus = {k: 0 for k in alle - {'B 1', 'RD'}}
+    aus = {k: 0 for k in alle - {'B 1', 'RD 1'}}
     act(r, anna, 1, 'settings', kind='stichworte', faktoren={**aus, 'B 1': 4})
     assert r['stichwort_faktor'] == {**aus, 'B 1': 4}
     assert engine.snapshot(r, NOW)['stichwort_faktor']['B 1'] == 4
-    assert ki_stichworte_erzeugt(r) == {'B 1', 'RD'}
+    assert ki_stichworte_erzeugt(r) == {'B 1', 'RD 1'}
 
 
 def test_normal_wird_nicht_gespeichert_und_setzt_zurueck(raum):
@@ -173,3 +176,9 @@ def test_pause_nur_verwaltung_und_nur_ja_nein(raum):
     with pytest.raises(ValueError, match='ja oder nein'):
         act(r, anna, 1, 'settings', kind='pause', paused='ja')
     assert not r.get('einsatz_pause')
+
+
+def test_alter_rd_schalter_gilt_fuer_rd_1_und_rd_2():
+    assert engine.stichwort_faktor({'RD': 0}, 'RD 2') == 0
+    assert engine.stichwort_faktor({'RD': 0, 'RD 1': 2}, 'RD 1') == 2
+    assert engine.stichwort_faktor({'RD': 0}, 'B 1') == 1

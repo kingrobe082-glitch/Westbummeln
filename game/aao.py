@@ -142,6 +142,14 @@ STICHWORTE = {
                   basis='ABC 2', meldungen=(PRESSE, 'Weitere Kräfte aus dem Kreis'),
                   alarm='LZ2: alle; LZ1: 1 GW-L1, 1 WLF, 1 AB-Küche, 1 Anh Kühlung; '
                         'LZ6: 1 WLF-K, 1 AB-Aufenthalt; LZ5: 1 GW-L2, 1 NEA 200'),
+    # Rettungsdienst: keine Feuerwehr, nur RTW/NEF über die Leitstelle (rd = Bedarf, siehe rd_bedarf).
+    # Eigene Regeln in den Raumeinstellungen können Feuerwehr dazunehmen (z. B. First Responder).
+    'RD 1': dict(gruppe='Rettungsdienst', name='Notfall ohne Notarzt',
+                 beschreibung='Internistischer Notfall, Sturz, Atemnot, Krampfanfall', meldungen=('Rettungsdienst',),
+                 rd={'RTW': 1}, alarm=''),
+    'RD 2': dict(gruppe='Rettungsdienst', name='Notfall mit Notarzt',
+                 beschreibung='Reanimation, Schlaganfall, Bewusstlosigkeit, schwere Verletzung',
+                 meldungen=('Rettungsdienst',), rd={'RTW': 1, 'NEF': 1}, alarm=''),
     # MANV und sonstige Lagen
     'MANV 1': dict(gruppe='MANV / Sonstiges', name='MANV bis 10 Betroffene', beschreibung='Massenanfall von Verletzten',
                    meldungen=('Rettungsdienst',),
@@ -170,6 +178,7 @@ FAMILIEN = (
     ('VEG 1', 'VEG 2', 'VEG 3'),
     ('ABC 1', 'ABC 2', 'ABC 3'),
     ('MANV 1', 'MANV 2'),
+    ('RD 1', 'RD 2'),
 )
 
 # Besondere Regelungen (Abschnitt 8): (Name, ab Stichworten, Einheit, Typen, Anzahl). Sie gelten mindestens –
@@ -185,6 +194,7 @@ PRESSE_AB = ('B 3', 'VEG 3', 'TH 3', 'ABC 3', 'MANV 2')
 ALT = {
     'F1': 'B 1', 'F2': 'B 2', 'F2Y': 'B 2 Y', 'F3': 'B 3', 'F4': 'B 4', 'TH': 'TH 1', 'THY': 'TH Y',
     'VU': 'TH 1', 'F': 'B 1', 'BMA': 'BMA', 'GAS': 'ABC 1', 'THWASSERSCHADEN': 'TH Wasser', 'THOEL': 'TH Öl',
+    'RD': 'RD 1',  # Rettungsdienst bis Version 6 ohne Stufe
 }
 
 # ------------------------------------------------------------------ Einsatzbereiche
@@ -391,7 +401,7 @@ def regeln(stichwort, eigene=()):
 
 
 # Rettungsdienst (game/flotte.py: Einheit RD mit RTW und NEF), wenn die AAO ihn „über die Leitstelle“ verlangt:
-# bei Menschenleben in Gefahr mit Notarzt, beim MANV alles, was da ist.
+# bei Menschenleben in Gefahr mit Notarzt, beim MANV alles, was da ist; RD 1/RD 2 nennen ihren Bedarf selbst (rd).
 RD_EINHEIT = 'RD'
 RD_MANV = {'RTW': 3, 'NEF': 1}
 RD_MIG = {'RTW': 1, 'NEF': 1}
@@ -401,6 +411,8 @@ def rd_bedarf(stichwort):
     """RTW/NEF laut AAO ({} ohne Rettungsdienst)."""
     if stichwort not in STICHWORTE or 'Rettungsdienst' not in meldungen(stichwort):
         return {}
+    if 'rd' in STICHWORTE[stichwort]:
+        return dict(STICHWORTE[stichwort]['rd'])
     return dict(RD_MANV if stichwort.startswith('MANV') else RD_MIG)
 
 

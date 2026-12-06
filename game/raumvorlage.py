@@ -61,7 +61,13 @@ def anwenden(r, daten):
             except ValueError:
                 pass
     erlaubt = {entry['key'] for entry in engine.ki_stichworte()}
-    faktoren = {k: f for k, f in (daten.get('stichwort_faktor') or {}).items()
+    gespeichert = dict(daten.get('stichwort_faktor') or {})
+    if engine.RD_STICHWORT in gespeichert:  # bis Version 6 ein Schalter für alle RD-Einsätze
+        alt = gespeichert.pop(engine.RD_STICHWORT)
+        for key in erlaubt:
+            if key.startswith('RD '):
+                gespeichert.setdefault(key, alt)
+    faktoren = {k: f for k, f in gespeichert.items()
                 if k in erlaubt and not isinstance(f, bool) and f in engine.STICHWORT_FAKTOREN and f != 1}
     if faktoren and erlaubt - {k for k, f in faktoren.items() if f == 0}:
         r['stichwort_faktor'] = faktoren

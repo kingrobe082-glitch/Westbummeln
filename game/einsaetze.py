@@ -5,7 +5,7 @@ eigene Stichwörter der Leitstelle ordnet `einordnen` über Schlüsselwörter zu
 
 Die Stichwörter folgen der AAO (game/aao.py): Der Titel beginnt mit dem AAO-Stichwort ('B 2 Y · …'); die AAO
 bestimmt die Alarmierung der Feuerwehr, die Einsatzart Kartenbild, Dauer und den Bedarf für die KI mit
-Spielerfahrzeugen. Reine RD-Einsätze haben kein AAO-Stichwort.
+Spielerfahrzeugen. Reine RD-Einsätze laufen unter RD 1 (RTW) und RD 2 (RTW mit Notarzt).
 
 Bedarf je Einsatzart: fw = Löschfahrzeuge (HLF/LF), dlk = Drehleiter, rtw/nef = Rettungsdienst.
 dauer: Faktor auf das Arbeitstempo (größer = schneller fertig). feuer: Brandgröße 0–3 für die Karte.
@@ -46,9 +46,14 @@ KATALOG = {
     'vu_p': ('TH 2 · VU P-Klemmt (Person eingeklemmt)', 'vu', GROSS, '🚑', {'fw': 4, 'rtw': 2, 'nef': 1}, 0.6, 0, 1),
     'abc': ('ABC 2 · Gefahrgutunfall', 'th', GROSS, '☣️', {'fw': 3, 'rtw': 1}, 0.6, 0, .15),
     'manv': ('MANV 1 · Busunfall', 'vu', GROSS, '🚌', {'fw': 2, 'rtw': 3, 'nef': 1}, 0.6, 0, .15),
-    'rd_int': ('RD · Internistischer Notfall', 'rd', KLEIN, '❤️', {'rtw': 1}, 2.0, 0, 3),
-    'rd_sturz': ('RD · Sturzverletzung', 'rd', KLEIN, '🩹', {'rtw': 1}, 2.0, 0, 2),
-    'rd_na': ('RD · Notfall mit Notarzt', 'rd', MITTEL, '⚕️', {'rtw': 1, 'nef': 1}, 1.4, 0, 2),
+    # Rettungsdienst: RD 1 ohne, RD 2 mit Notarzt
+    'rd_int': ('RD 1 · Internistischer Notfall', 'rd', KLEIN, '❤️', {'rtw': 1}, 2.0, 0, 3),
+    'rd_sturz': ('RD 1 · Sturzverletzung', 'rd', KLEIN, '🩹', {'rtw': 1}, 2.0, 0, 2),
+    'rd_atem': ('RD 1 · Atemnot', 'rd', KLEIN, '🫁', {'rtw': 1}, 2.0, 0, 2),
+    'rd_krampf': ('RD 1 · Krampfanfall', 'rd', KLEIN, '⚡', {'rtw': 1}, 2.0, 0, 1),
+    'rd_na': ('RD 2 · Notfall mit Notarzt', 'rd', MITTEL, '⚕️', {'rtw': 1, 'nef': 1}, 1.4, 0, 2),
+    'rd_rea': ('RD 2 · Reanimation', 'rd', MITTEL, '💓', {'rtw': 1, 'nef': 1}, 1.2, 0, 1),
+    'rd_schlag': ('RD 2 · Schlaganfall', 'rd', MITTEL, '🧠', {'rtw': 1, 'nef': 1}, 1.4, 0, 1),
     'sonstig': ('TH 1 · Hilfeleistung', 'th', KLEIN, '❗', {'fw': 1}, 1.8, 0, 0),
 }
 # Stichwörter von vor der AAO (gespeicherte Räume, Version 5): alter Titel → Einsatzart.
@@ -60,6 +65,8 @@ ALTE_TITEL = {
     'VU · mit Patient': 'vu', 'VU · ohne Patient': 'vu_ohne', 'F2 · Gebäudebrand': 'gebaeude',
     'F2 · Gebäudebrand MiG (Menschenleben in Gefahr)': 'gebaeude_mig', 'F3 · Dachstuhlbrand': 'dachstuhl',
     'VU · P-Klemmt (Person eingeklemmt)': 'vu_p', 'TH · Hilfeleistung': 'sonstig',
+    # Rettungsdienst bis Version 6 ohne Stufe
+    'RD · Internistischer Notfall': 'rd_int', 'RD · Sturzverletzung': 'rd_sturz', 'RD · Notfall mit Notarzt': 'rd_na',
 }
 # Einsatzart zu einem AAO-Stichwort, wenn das Meldebild nichts Genaueres hergibt.
 AAO_ART = {
@@ -68,7 +75,7 @@ AAO_ART = {
     'TH 1': 'sonstig', 'TH 2': 'vu_p', 'TH Y': 'vu_p', 'TH 3': 'vu_p', 'TH Öl': 'oel', 'TH Wasser': 'wasser',
     'TH Sturm': 'baum', 'TH Tier': 'tier', 'TH Bahn': 'vu_p', 'TH Drohne': 'sonstig', 'TH Strom': 'sonstig',
     'ABC 1': 'gas', 'ABC 2': 'abc', 'ABC 3': 'abc', 'MANV 1': 'manv', 'MANV 2': 'manv', 'Verpflegung': 'sonstig',
-    'Nachschub': 'sonstig', 'Führung': 'sonstig',
+    'Nachschub': 'sonstig', 'Führung': 'sonstig', 'RD 1': 'rd_int', 'RD 2': 'rd_na',
 }
 # Bei diesen Stichwörtern gilt immer AAO_ART (Menschenleben, viele Verletzte, Gefahrgut): Das Meldebild
 # („Kellerbrand“, „Busunfall“) soll die Lage nicht kleiner machen.
@@ -97,8 +104,12 @@ REGELN = [
     (r'\bp\s*t(ü|ue)r|person.*t(ü|ue)r|hilflose person', 'p_tuer'),
     (r't(ü|ue)r', 'tuer'),
     (r'trage', 'trage'),
-    (r'notarzt|\bnef\b|\brea\b|reanimation|bewusstlos', 'rd_na'),
+    (r'\brea\b|reanimation|herzstillstand|kreislaufstillstand', 'rd_rea'),
+    (r'schlaganfall|apoplex|\bstroke\b', 'rd_schlag'),
+    (r'notarzt|\bnef\b|bewusstlos', 'rd_na'),
     (r'sturz|gest(ü|ue)rzt', 'rd_sturz'),
+    (r'atemnot|luftnot|asthma', 'rd_atem'),
+    (r'krampf|epilep', 'rd_krampf'),
     (r'\brd\b|internist|atemnot|brustschmerz|notfall|rettungsdienst', 'rd_int'),
     (r'gas', 'gas'),
     (r'brand|feuer|\bf\s*1\b|\bb\s*1\b|rauch', 'klein'),
