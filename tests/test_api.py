@@ -183,7 +183,9 @@ def test_developer_view(player, django_user_model):
     assert player.client.get('/developer').status_code == 403
     make_moderator(django_user_model.objects.get(username='Florian1'))
     player.create()
-    assert player.client.get('/developer').json() == {'rooms': 1, 'players': 1, 'rooms_total': 1}
+    data = player.client.get('/developer').json()
+    assert data == {'rooms': 1, 'players': 1, 'rooms_total': 1, 'online': [
+        {'name': 'Florian1', 'room': player.room, 'public': False, 'role': '–', 'owner': True, 'admin': True}]}
 
 
 def test_discord_login_disabled_redirects():

@@ -51,9 +51,10 @@
   </details>
   <a id="moderationLink" class="hidden small" href="/admin/">Moderation öffnen</a>
   <details id="developerPanel" class="hidden">
-    <summary>Serverübersicht</summary>
-    <button id="developerRefresh" type="button">Serverstatus aktualisieren</button>
+    <summary>Serverübersicht &amp; Online-Spieler</summary>
+    <div class="onlineHead"><button id="developerRefresh" type="button">Aktualisieren</button><a class="small" href="/admin/moderation/room/">Räume verwalten</a></div>
     <p id="developerStatus" role="status"></p>
+    <div id="onlinePlayers" class="onlinePlayers" aria-live="polite"></div>
   </details>
 </div>
 <p id="accountNotice" class="small notice hidden" role="status"></p>

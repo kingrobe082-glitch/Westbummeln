@@ -492,6 +492,30 @@ def activity():
         return {'rooms': active_rooms, 'players': active_players, 'rooms_total': len(rooms)}
 
 
+def online_players(now):
+    """Wer gerade online ist (in den letzten 30 Sekunden gemeldet), für Moderation und Admins.
+
+    Name, Raum und Rolle wie in der Spielerliste im Raum; keine Konto-IDs. Sortiert nach Raum
+    (öffentlicher Raum zuerst), dann Name."""
+    with lock:
+        result = []
+        for r in rooms.values():
+            for p in r['players'].values():
+                if now - p['last'] > engine.OFFLINE_TIMEOUT:
+                    continue
+                vehicle = r['vehicles'].get(p['vehicle']) if p['vehicle'] else None
+                result.append({
+                    'name': p['name'],
+                    'room': r['code'],
+                    'public': r['permanent'],
+                    'role': vehicle['call'] if vehicle else ROLE_LABELS.get(p['role'], p['role']),
+                    'owner': r['owner_account'] is not None and p['account'] == r['owner_account'],
+                    'admin': r['admin'] == p['id'],
+                })
+        result.sort(key=lambda entry: (not entry['public'], entry['room'], entry['name'].casefold()))
+        return result
+
+
 def start_background():
     """Discord-Raum anlegen, Discord-Spiegelung und Bot-Poller starten. Einmal pro Serverprozess."""
     global _started

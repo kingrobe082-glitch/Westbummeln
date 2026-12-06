@@ -345,6 +345,12 @@ body.settingsOpen{overflow:hidden}
 .roomListItem:first-child{border-top:0}
 .roomListItem.public b{color:var(--primary)}
 .roomListItem .pill{margin-left:4px}
+.onlineHead{display:flex;align-items:center;gap:12px;margin:6px 0}
+.onlineHead button{width:auto}
+.onlinePlayers{max-height:320px;overflow:auto}
+.onlinePlayer{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 8px;padding:6px 0;border-top:1px solid var(--line)}
+.onlinePlayer:first-child{border-top:0}
+.onlinePlayer .small{flex-basis:100%}
 
 /* Raumeinstellungen: Stichworte (Häufigkeit für die KI-Leitstelle) */
 .settingsStichworte{max-height:50vh;overflow:auto;margin:8px 0;border-top:1px solid var(--line)}

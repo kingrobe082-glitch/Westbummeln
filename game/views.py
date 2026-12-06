@@ -102,4 +102,4 @@ def developer(request):
         return not_found(request)
     if not request.user.has_perm('moderation.view_rooms'):
         return json_reply({'error': 'Zugang nur für Moderation und Admins.'}, 403)
-    return json_reply(rooms.activity())
+    return json_reply({**rooms.activity(), 'online': rooms.online_players(time.time())})
