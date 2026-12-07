@@ -6,7 +6,7 @@ from django.shortcuts import render
 from django.views.decorators.cache import never_cache
 from django.views.decorators.csrf import ensure_csrf_cookie
 
-from game import aao, engine, flotte, raumvorlage, rooms
+from game import aao, einsaetze, engine, flotte, raumvorlage, rooms
 from moderation import roles
 from westbummeln import seo
 from westbummeln.security import ip_limit
@@ -22,7 +22,9 @@ DISPATCH_ONLY = 'Die Leitstelle dürfen nur Spieler mit der Rolle „Leitstelle�
 def index(request):
     # Feste Daten gehen einmal mit der Seite, nicht mit jeder Abfrage: AAO-Stichwörter und Flotte
     # (Einheiten, Standort-Schilder).
-    response = render(request, 'index.html', {'aao': aao.frontend_liste(), 'flotte': flotte.frontend_daten(),
+    # art: Stichwort taugt als „Einsatzart wie …“ für eigene Stichworte (Raumeinstellungen → AAO).
+    aao_liste = [{**s, 'art': s['key'] in einsaetze.AAO_ART} for s in aao.frontend_liste()]
+    response = render(request, 'index.html', {'aao': aao_liste, 'flotte': flotte.frontend_daten(),
                                               'ki_stichworte': engine.ki_stichworte(), 'seo': seo.head(request)})
     response['Cache-Control'] = 'no-cache'
     return response

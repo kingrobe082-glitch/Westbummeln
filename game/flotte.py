@@ -243,4 +243,6 @@ def frontend_daten():
         + [{'id': 'RD', 'name': RETTUNGSDIENST['name'], 'fachgebiet': RETTUNGSDIENST['fachgebiet'], 'schild': None,
             'standort_nr': None, 'pos': None}],
         'freie_wachen': FREIE_WACHEN,
+        # Typen für eigene Fahrzeuge (Raumeinstellungen → Fahrzeuge): nur Kraftfahrzeuge
+        'typen': [{'typ': typ, 'sitze': t['sitze']} for typ, t in TYPEN.items() if t['kategorie'] == KFZ],
     }

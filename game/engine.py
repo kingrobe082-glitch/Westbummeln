@@ -208,6 +208,78 @@ def _fresh_vehicle(entry):
             'towing': None, 'towed_by': None, 'tank': float(massnahmen.tank_voll(entry))}
 
 
+# Eigene Fahrzeuge eines Raums (Raumeinstellungen → Fahrzeuge): r['fahrzeuge_eigen'] = {ID: {typ, einheit, call}}.
+# Nur Kraftfahrzeuge (Anhänger brauchen ein festes Zugfahrzeug aus game/flotte.py). RTW/NEF gehören zum
+# Rettungsdienst und stehen an der gewählten Wache.
+EIGENE_PREFIX = 'EIGEN-'
+EIGENE_FAHRZEUGE_MAX = 30
+EIGENE_STICHWORTE_MAX = 30
+RD_TYPEN = ('RTW', 'NEF')
+EIGENE_TYPEN = [typ for typ, t in flotte.TYPEN.items() if t['kategorie'] == flotte.KFZ]
+
+
+def _eigenes_fleet_entry(vid, d):
+    typ = flotte.TYPEN[d['typ']]
+    rd = d['typ'] in RD_TYPEN
+    return {'id': vid, 'call': d['call'], 'unit': 'RD' if rd else d['einheit'], 'kind': d['typ'],
+            'kategorie': typ['kategorie'], 'grafik': typ['grafik'], 'seats': typ['sitze'],
+            'base': BASE[d['einheit']], 'org': 'rd' if rd else 'fw'}
+
+
+def new_vehicle(r, vid):
+    """Frisches eigenes Fahrzeug (auf der Wache) aus r['fahrzeuge_eigen']."""
+    return _fresh_vehicle(_eigenes_fleet_entry(vid, r['fahrzeuge_eigen'][vid]))
+
+
+def fleet_of(r):
+    """Flotte des Raums: feste Flotte (FLEET) und eigene Fahrzeuge aus den Raumeinstellungen."""
+    eigene = [_eigenes_fleet_entry(vid, d) for vid, d in (r.get('fahrzeuge_eigen') or {}).items()
+              if d.get('typ') in flotte.TYPEN and d.get('einheit') in BASE]
+    return FLEET + eigene
+
+
+def pruefe_eigenes_fahrzeug(data):
+    """Typ, Löschzug und Funkrufname eines neuen eigenen Fahrzeugs prüfen; liefert die zu speichernden Daten."""
+    typ = str(data.get('typ', ''))
+    einheit = str(data.get('einheit', ''))
+    call = re.sub(r'\s+', ' ', str(data.get('call', ''))).strip()[:55]
+    if typ not in EIGENE_TYPEN:
+        raise ValueError('Bitte einen Fahrzeugtyp wählen')
+    if einheit not in BASE:
+        raise ValueError('Bitte einen Löschzug (Wache) wählen')
+    if len(call) < 3:
+        raise ValueError('Bitte einen Funkrufnamen eingeben (mindestens 3 Zeichen)')
+    return {'typ': typ, 'einheit': einheit, 'call': call}
+
+
+def pruefe_eigenes_stichwort(data, vorhanden=()):
+    """Eigenes Stichwort prüfen (Raumeinstellungen, Raumvorlage). Liefert (Stichwort, Daten).
+
+    vorhanden: schon angelegte eigene Stichworte; gleich geschrieben (ohne Leerzeichen/Groß-Klein) = dasselbe."""
+    key = re.sub(r'\s+', ' ', str(data.get('stichwort', ''))).strip()
+    if not re.fullmatch(r'[A-Za-zÄÖÜäöü0-9][A-Za-zÄÖÜäöüß0-9 ./+-]{0,15}', key):
+        raise ValueError('Stichwort: 1–16 Zeichen, Buchstaben, Ziffern, Leerzeichen und . / + -')
+    if aao.ist_standard(key):
+        raise ValueError(f'„{key}“ gibt es schon in der AAO – bitte ein anderes Stichwort (z. B. „{key} E“)')
+    key = next((k for k in vorhanden if aao._compact(k) == aao._compact(key)), key)
+    name = re.sub(r'\s+', ' ', str(data.get('name', ''))).strip()[:40]
+    if not name:
+        raise ValueError('Bitte einen Namen (Meldebild) eingeben')
+    beschreibung = re.sub(r'\s+', ' ', str(data.get('beschreibung', ''))).strip()[:120]
+    wie = str(data.get('wie', ''))
+    if wie not in einsaetze.AAO_ART:
+        raise ValueError('Bitte wählen, wie der Einsatz abläuft (Einsatzart wie …)')
+    rtw, nef = data.get('rtw', 0), data.get('nef', 0)
+    if any(isinstance(n, bool) or not isinstance(n, int) for n in (rtw, nef)) or not (0 <= rtw <= 5 and 0 <= nef <= 2):
+        raise ValueError('Rettungsdienst: 0–5 RTW und 0–2 NEF')
+    alarm = str(data.get('alarm', '')).strip()
+    if alarm:
+        alarm = aao.pruefe_regel(alarm)
+    elif not rtw and not nef:
+        raise ValueError('Bitte eine Alarmierung eingeben (oder Rettungsdienst wählen)')
+    return key, {'name': name, 'beschreibung': beschreibung, 'alarm': alarm, 'wie': wie, 'rtw': rtw, 'nef': nef}
+
+
 def new_room(code, seed=None):
     """Neuer Raum. seed macht den Zufall der KI-Leitstelle reproduzierbar (Tests, Simulation)."""
     return {
@@ -248,7 +320,7 @@ def sync_fleet(r):
         if old in vehicles and new not in vehicles:
             vehicles[new] = {**vehicles.pop(old), 'id': new}
             renamed[old] = new
-    known = {f['id']: f for f in FLEET}
+    known = {f['id']: f for f in fleet_of(r)}
     removed = [vid for vid in vehicles if vid not in known]
     added = [vid for vid in known if vid not in vehicles]
     changed = bool(renamed or removed or added)
@@ -833,7 +905,7 @@ def aao_vorschlag(r, inc, stichwort, address, title='', alle_bisherigen=False):
     alle_bisherigen: auch schon heimgeschickte Fahrzeuge zählen (die KI alarmiert nicht ständig nach).
     Rettungsdienst (RTW/NEF) steht mit im Vorschlag. Höchstens ein ELW je Einsatz (Einsatzleitung): weitere
     ELW aus der AAO sind nur „bei Bedarf“ markiert."""
-    if stichwort not in aao.STICHWORTE:
+    if not aao.bekannt(stichwort):
         return None
     if inc:
         bereits = inc['assigned'] if alle_bisherigen else _aktiv(r, inc)
@@ -1062,10 +1134,10 @@ def run_ai(r, now):
         # Allein ohne eigenes Fahrzeug: Feuerwehr-Einsätze bekommen die volle Alarmierung nach AAO
         # (KI-Besatzungen, Rettungsdienst inklusive). Reine RD-Einsätze laufen unten über den Bedarf.
         for inc in open_incidents:
-            if inc.get('stichwort') in aao.STICHWORTE:
+            if aao.bekannt(inc.get('stichwort')):
                 if inc['progress'] < AI_REINFORCE_BELOW and _ai_alarm_aao(r, inc, now):
                     changed = True
-        open_incidents = [i for i in open_incidents if i.get('stichwort') not in aao.STICHWORTE]
+        open_incidents = [i for i in open_incidents if not aao.bekannt(i.get('stichwort'))]
     # Erst bekommt jeder offene Einsatz ein Fahrzeug, dann werden Einsätze bis zum Bedarf aufgefüllt –
     # nacheinander (höchstens eines je AI_DISPATCH_STEP Sekunden) und jeweils das nächstgelegene freie.
     for inc in open_incidents:
@@ -1142,7 +1214,7 @@ def weather_work_factor(r):
 
 def ensure_fleet(r):
     """Fehlende Fahrzeuge der Flotte nachrüsten (Sicherheitsnetz; gespeicherte Räume stellt sync_fleet um)."""
-    for v in FLEET:
+    for v in fleet_of(r):
         if v['id'] not in r['vehicles']:
             r['vehicles'][v['id']] = _fresh_vehicle(v)
         else:
@@ -1150,6 +1222,12 @@ def ensure_fleet(r):
 
 
 def update(r, now=None):
+    """Spieltakt. Eigene Stichworte des Raums gelten währenddessen (game.aao.raum)."""
+    with aao.raum(r.get('stichworte_eigen')):
+        return _update(r, now)
+
+
+def _update(r, now=None):
     now = time.time() if now is None else now
     ensure_fleet(r)
     changed = run_ai(r, now)
@@ -1464,6 +1542,7 @@ def snapshot(r, now=None, fleet_rev=None):
         'discord_alarm': bool(r.get('discord_alarm_webhook')),
         'channels': r['channels'],
         'aao_eigen': r.get('aao', {}),
+        'stichworte_eigen': r.get('stichworte_eigen', {}),
         'stichwort_faktor': rd_faktoren_umstellen(r.get('stichwort_faktor', {})),
         'einsatz_pause': bool(r.get('einsatz_pause')),
         'ki_leitstelle': r.get('ki_leitstelle', True), 'ki_gf': r.get('ki_gf', True), 'ki_stufe': ki_stufe(r),
@@ -1471,7 +1550,7 @@ def snapshot(r, now=None, fleet_rev=None):
         'ki_leitstelle_aktiv': ki_leitstelle_aktiv(r), 'einsatz_haeufigkeit': r.get('einsatz_haeufigkeit', 1),
         'roles': r['roles'],
         'weather': r['weather'],
-        'tank_voll': {kind: tank for kind in {v['kind'] for v in FLEET}
+        'tank_voll': {kind: tank for kind in {v['kind'] for v in r['vehicles'].values()}
                       if (tank := massnahmen.tank_voll({'kind': kind}))},
         'weather_mode': r['weather_mode'],
         'drive_slowdown': drive_slowdown(r),
@@ -1487,7 +1566,12 @@ def snapshot(r, now=None, fleet_rev=None):
 def handle(r, data, account_id, account_name, is_developer, now):
     """Führt eine /api-Aktion aus und liefert die Antwort als dict.
 
-    Der Aufrufer hat clean_offline und update bereits ausgeführt."""
+    Der Aufrufer hat clean_offline und update bereits ausgeführt. Eigene Stichworte des Raums gelten."""
+    with aao.raum(r.get('stichworte_eigen')):
+        return _handle(r, data, account_id, account_name, is_developer, now)
+
+
+def _handle(r, data, account_id, account_name, is_developer, now):
     action = data.get('action')
     if action == 'join':
         return _join(r, account_id, account_name, now)
@@ -1558,6 +1642,43 @@ def _settings(r, pid, data, now):
             eigene.pop(stichwort, None)
         else:
             eigene[stichwort] = aao.pruefe_regel(text)
+    elif kind == 'stichwort_eigen':
+        eigene = r.setdefault('stichworte_eigen', {})
+        if data.get('loeschen') is True:
+            key = next((k for k in eigene if aao._compact(k) == aao._compact(data.get('stichwort'))), None)
+            if not key:
+                raise ValueError('Eigenes Stichwort nicht gefunden')
+            del eigene[key]
+            emit(r, 'System', f'Eigenes Stichwort {key} gelöscht.')
+        else:
+            key, werte = pruefe_eigenes_stichwort(data, eigene)
+            if key not in eigene and len(eigene) >= EIGENE_STICHWORTE_MAX:
+                raise ValueError(f'Höchstens {EIGENE_STICHWORTE_MAX} eigene Stichworte je Raum')
+            neu = key not in eigene
+            eigene[key] = werte
+            emit(r, 'System', f'Eigenes Stichwort {key} · {werte["name"]} {"angelegt" if neu else "geändert"}.')
+    elif kind == 'fahrzeug_neu':
+        eigene = r.setdefault('fahrzeuge_eigen', {})
+        if len(eigene) >= EIGENE_FAHRZEUGE_MAX:
+            raise ValueError(f'Höchstens {EIGENE_FAHRZEUGE_MAX} eigene Fahrzeuge je Raum')
+        werte = pruefe_eigenes_fahrzeug(data)
+        r['fahrzeug_seq'] = r.get('fahrzeug_seq', 0) + 1
+        vid = f'{EIGENE_PREFIX}{r["fahrzeug_seq"]}'
+        eigene[vid] = werte
+        r['vehicles'][vid] = new_vehicle(r, vid)
+        r['fleet_rev'] = r.get('fleet_rev', 0) + 1
+        emit(r, 'System', f'Neues Fahrzeug {werte["call"]} ({werte["typ"]}, {aao.kurz(werte["einheit"])}) in Dienst.')
+    elif kind == 'fahrzeug_loeschen':
+        vid = str(data.get('vehicle', ''))
+        eigene = r.get('fahrzeuge_eigen') or {}
+        v = r['vehicles'].get(vid)
+        if vid not in eigene or not v:
+            raise ValueError('Nur eigene Fahrzeuge lassen sich löschen')
+        if not _free(v) or v.get('owner'):
+            raise ValueError('Das Fahrzeug ist im Einsatz oder besetzt – erst wenn es frei auf der Wache steht')
+        del eigene[vid]
+        sync_fleet(r)  # nimmt es auch aus abgeschlossenen Einsätzen heraus
+        emit(r, 'System', f'Fahrzeug {v["call"]} außer Dienst gestellt.')
     elif kind == 'pause':
         paused = data.get('paused')
         if not isinstance(paused, bool):
@@ -1901,8 +2022,8 @@ def _stufe(r, pid, p, data, now, is_developer):
     alt = inc.get('stichwort') or aao.stichwort_aus_titel(inc['title'])
     if neu != alt:
         rest = inc['title'].split('·', 1)[1].strip() if '·' in inc['title'] else ''
-        if not rest or rest == aao.STICHWORTE.get(alt, {}).get('name'):
-            rest = aao.STICHWORTE[neu]['name']  # Standard-Meldebild mitwechseln (Kleinbrand → Mittelbrand)
+        if not rest or rest == (aao.info(alt) or {}).get('name'):
+            rest = aao.info(neu)['name']  # Standard-Meldebild mitwechseln (Kleinbrand → Mittelbrand)
         inc['title'] = f'{neu} · {rest}'[:90]
         inc['stichwort'] = neu
         inc['kind'] = einordnen_mit_stichwort(neu, inc['title'])
