@@ -124,4 +124,5 @@ class Room(models.Model):
             ('kick_player', 'Spieler aus Räumen entfernen'),
             ('close_room', 'Räume schließen'),
             ('take_over_dispatch', 'Besetzte Leitstelle übernehmen'),
+            ('take_dispatch', 'Leitstelle besetzen'),
         ]

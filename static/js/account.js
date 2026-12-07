@@ -1,10 +1,14 @@
 let accountBusy = false;
 let developerAccount = false;
+// Leitstelle besetzen: Rolle „Leitstelle“ oder Admin (der Server prüft es beim Besetzen erneut).
+let dispatchAllowed = false;
 let publicRoomCode = '';
 let mailEnabled = false;
 let resetCode = '';  // aus dem Link in der E-Mail (?reset=…)
-function showAccount({ name, developer, staff, hasPassword, email }) {
+function showAccount({ name, developer, staff, hasPassword, email, dispatch }) {
   developerAccount = Boolean(developer);
+  dispatchAllowed = Boolean(dispatch);
+  if (typeof state !== 'undefined' && state && typeof render === 'function') render();
   $('moderationLink').classList.toggle('hidden', !staff);
   $('passwordForm').classList.toggle('hidden', !hasPassword);
   if (!name) $('securityPanel').open = false;
@@ -266,10 +270,13 @@ let kontenLoaded = false;
 function kontenRow(a) {
   const pills = `<span class="pill">${esc(a.role)}</span>`
     + (a.banned ? `<span class="pill red" title="${esc(a.banReason || '')}">gesperrt ${esc(a.banEnd)}</span>` : '')
+    + (a.dispatch ? '<span class="pill green">Leitstelle</span>' : '')
     + (a.self ? '<span class="pill green">du</span>' : '');
   const info = `${esc(a.login)} · seit ${esc(a.joined || '–')} · zuletzt angemeldet ${esc(a.lastLogin || '–')}`
     + (a.banned && a.banReason ? ` · Grund: ${esc(a.banReason)}` : '');
-  const buttons = (a.canBan ? `<button type="button" data-konto="ban">${a.banned ? 'Sperre ändern' : 'Sperren'}</button>` : '')
+  const buttons = (a.canDispatchRole
+      ? `<button type="button" data-konto="dispatch" data-on="${a.dispatch ? '' : '1'}">${a.dispatch ? 'Leitstelle-Rolle entziehen' : 'Leitstelle-Rolle geben'}</button>` : '')
+    + (a.canBan ? `<button type="button" data-konto="ban">${a.banned ? 'Sperre ändern' : 'Sperren'}</button>` : '')
     + (a.canUnban && a.banned ? '<button type="button" data-konto="unban">Entsperren</button>' : '')
     + (a.canDelete ? '<button type="button" class="danger" data-konto="delete">Löschen</button>' : '');
   return `<div class="onlinePlayer" data-name="${esc(a.name)}"><b>${esc(a.name)}</b> ${pills}`
@@ -342,6 +349,7 @@ $('kontenList').addEventListener('click', event => {
   if (!button) return;
   const row = button.closest('[data-name]');
   if (button.dataset.konto === 'unban') kontenSend({ action: 'unban', name: row.dataset.name });
+  else if (button.dataset.konto === 'dispatch') kontenSend({ action: 'dispatch', name: row.dataset.name, on: button.dataset.on === '1' });
   else kontenForm(row, button.dataset.konto);
 });
 $('kontenSearch').addEventListener('submit', event => { event.preventDefault(); loadKonten(); });

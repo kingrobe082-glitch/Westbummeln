@@ -13,7 +13,7 @@ from moderation import bans, roles
 from moderation.errors import ModerationError
 from moderation.models import Ban, ModerationEvent
 from tests.conftest import GameClient
-from tests.helpers import make_moderator
+from tests.helpers import make_dispatcher, make_moderator
 
 pytestmark = pytest.mark.django_db
 PASSWORD = 'Funkgeraet-42'
@@ -54,6 +54,8 @@ def people(django_user_model):
     users = {name: django_user_model.objects.get(username=name) for name in clients}
     make_moderator(users['Moderator'])
     make_admin(users['Chefin'])
+    for user in users.values():
+        make_dispatcher(user)  # Leitstelle besetzen; ohne Rolle siehe test_leitstelle_nur_mit_rolle_oder_admin
     return clients, users
 
 
@@ -639,3 +641,40 @@ def test_statistik_zaehlt_spiel_und_konten(people):
     clients['Spieler'].join()
     statistik.speichern(force=True)
     assert Nutzungstag.objects.get(datum=statistik.heute()).aktive_konten == 2
+
+
+# ------------------------------------------------------------------ Rolle „Leitstelle“
+
+def test_leitstelle_nur_mit_rolle_oder_admin(people, django_user_model):
+    clients, users = people
+    neu = register('Neuling')
+    neu.create()
+    refused = neu.api('take_ls')
+    assert refused.status_code == 400 and 'Rolle „Leitstelle“' in refused.json()['error']
+    assert neu.client.get('/account').json()['dispatch'] is False
+    # Admins dürfen ohne die Rolle
+    users['Chefin'].groups.remove(Group.objects.get(name=roles.DISPATCH_GROUP))
+    chefin = clients['Chefin']
+    chefin.room = neu.room
+    chefin.join()
+    assert chefin.client.get('/account').json()['dispatch'] is True
+    assert chefin.api('take_ls').status_code == 200
+
+
+def test_admin_vergibt_und_entzieht_rolle_leitstelle(people):
+    clients, users = people
+    neu = register('Neuling')
+    assert konten(clients['Moderator'], 'dispatch', name='Neuling', on=True).status_code == 400
+    response = konten(clients['Chefin'], 'dispatch', name='Neuling', on=True)
+    assert response.json()['message'] == 'Neuling darf jetzt die Leitstelle besetzen.'
+    assert response.json()['account']['dispatch'] is True
+    neu.create()
+    assert neu.api('take_ls').status_code == 200
+    assert konten(clients['Chefin'], 'dispatch', name='Neuling', on=True).status_code == 400  # schon vergeben
+    assert konten(clients['Chefin'], 'dispatch', name='Chefin', on=True).status_code == 400  # Admin braucht sie nicht
+    response = konten(clients['Chefin'], 'dispatch', name='Neuling', on=False)
+    assert response.json()['account']['dispatch'] is False
+    assert ModerationEvent.objects.filter(action=ModerationEvent.ROLE, target_name='Neuling').count() == 2
+    # Rang ändern lässt die Rolle „Leitstelle“ stehen
+    roles.set_role(users['Chefin'], users['Spieler'], roles.MODERATOR)
+    assert roles.has_dispatch_role(users['Spieler'])

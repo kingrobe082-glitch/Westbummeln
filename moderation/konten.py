@@ -10,7 +10,7 @@ from datenschutz.services import erase_account
 from moderation import audit, bans
 from moderation.errors import ModerationError
 from moderation.models import ModerationEvent
-from moderation.roles import ROLES, check_may_moderate, role_of
+from moderation.roles import ADMIN, ROLES, check_may_moderate, has_dispatch_role, role_of
 
 LIMIT = 25
 QUERY_MAX = 64
@@ -61,6 +61,8 @@ def describe(actor, user):
         'canBan': may_moderate and actor.has_perm('moderation.ban_user'),
         'canUnban': may_moderate and actor.has_perm('moderation.lift_ban'),
         'canDelete': may_moderate and actor.has_perm('accounts.delete_user') and not user.is_superuser,
+        'dispatch': role == ADMIN or has_dispatch_role(user),
+        'canDispatchRole': role != ADMIN and actor.has_perm('moderation.assign_roles'),
     }
 
 
