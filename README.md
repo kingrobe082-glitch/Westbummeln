@@ -82,6 +82,7 @@ Wichtige Umgebungsvariablen:
 | `ALLOWED_HOSTS`, `CSRF_TRUSTED_ORIGINS` | Domain des Spiels |
 | `DEVELOPER_USERNAME`, `DEVELOPER_PASSWORD` | erster Admin (siehe `KONTEN.md`) |
 | `GOOGLE_CLIENT_ID` | Google-Anmeldung (siehe `KONTEN.md`) |
+| `GOOGLE_SITE_VERIFICATION`, `BING_SITE_VERIFICATION` | Bestätigung der Seite in Google Search Console / Bing Webmaster Tools (siehe `westbummeln/seo.py`) |
 | `DISCORD_*` | Discord-Anbindung (siehe `DISCORD.md`) |
 
 Betrieb (Erstinstallation, Logs, Rollback, Backup einspielen, Domain wechseln):

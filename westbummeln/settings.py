@@ -146,6 +146,11 @@ SECURE_COOKIES = PRODUCTION or os.environ.get('SECURE_COOKIES') == '1'
 SESSION_COOKIE_SECURE = SECURE_COOKIES
 CSRF_COOKIE_SECURE = SECURE_COOKIES
 SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')
+
+# Bestätigungscodes der Google Search Console und Bing Webmaster Tools (nur der Code aus content="…"),
+# siehe westbummeln/seo.py.
+GOOGLE_SITE_VERIFICATION = os.environ.get('GOOGLE_SITE_VERIFICATION', '').strip()
+BING_SITE_VERIFICATION = os.environ.get('BING_SITE_VERIFICATION', '').strip()
 SECURE_CONTENT_TYPE_NOSNIFF = True
 
 # ------------------------------------------------------------- Sicherheit
