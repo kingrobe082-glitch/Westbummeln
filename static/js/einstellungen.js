@@ -259,11 +259,73 @@ const WBEinstellungen = (() => {
       kind: 'weather', mode: modal().querySelector('input[name="wMode"]:checked')?.value || 'auto', weather: $('wSelect').value}));
   }
 
+  // ------------------------------------------------------------ Spieler & Rollen (nur Admins)
+  // Rolle „Leitstelle“ an Spieler dieses Raums vergeben. Der Server (/konten, moderation.roles) prüft es erneut.
+  const isAdmin = () => typeof siteRole !== 'undefined' && siteRole === 'admin';
+
+  function drawSpieler() {
+    return `<h3>Rolle „Leitstelle“</h3>
+      <p class="small">Die Leitstelle besetzen dürfen nur Spieler mit dieser Rolle und Admins. Die Rolle gilt für das Konto, also in allen Räumen. Alle Konten findest du unter <button type="button" id="spielerAlle">⚙️ Verwaltung</button>.</p>
+      <div id="spielerListe" class="onlinePlayers kontenList"><p class="small">Lade Spieler …</p></div>`;
+  }
+
+  function spielerZeile(a) {
+    const rolle = a.dispatch ? '<span class="pill green">Leitstelle</span>' : '';
+    const knopf = a.canDispatchRole
+      ? `<button type="button" data-rolle="${a.dispatch ? '' : '1'}">${a.dispatch ? 'Leitstelle-Rolle entziehen' : 'Leitstelle-Rolle geben'}</button>`
+      : `<span class="small">${a.role === 'Admin' ? 'Admin – darf die Leitstelle immer besetzen' : ''}</span>`;
+    return `<div class="onlinePlayer" data-name="${escape(a.name)}"><b>${escape(a.name)}</b> <span class="pill">${escape(a.role)}</span>${rolle}<div class="kontenActions">${knopf}</div></div>`;
+  }
+
+  async function ladeSpieler() {
+    const liste = $('spielerListe');
+    const namen = [...new Set((state?.players || []).map(p => p.name).filter(Boolean))];
+    if (!liste) return;
+    if (!namen.length) { liste.innerHTML = '<p class="small">Keine Spieler im Raum.</p>'; return; }
+    try {
+      const response = await fetch('/konten?namen=' + encodeURIComponent(namen.join(',')), {cache: 'no-store'});
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.error || 'Serverfehler (' + response.status + ').');
+      if (tab !== 'spieler' || !isOpen()) return;
+      liste.innerHTML = data.accounts.map(spielerZeile).join('') || '<p class="small">Keine Konten gefunden.</p>';
+    } catch (error) {
+      liste.innerHTML = `<p class="small error">${escape(error.message)}</p>`;
+    }
+  }
+
+  function bindSpieler() {
+    $('spielerAlle')?.addEventListener('click', () => { close(); $('openAdmin')?.click(); });
+    $('spielerListe')?.addEventListener('click', async e => {
+      const button = e.target.closest('[data-rolle]');
+      if (!button) return;
+      const name = button.closest('[data-name]').dataset.name;
+      const box = $('settingsNotice');
+      button.disabled = true;
+      try {
+        const response = await fetch('/konten', {method: 'POST', cache: 'no-store',
+          headers: {'Content-Type': 'application/json', 'X-CSRFToken': csrfToken()},
+          body: JSON.stringify({action: 'dispatch', name, on: button.dataset.rolle === '1'})});
+        const data = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(data.error || 'Serverfehler (' + response.status + ').');
+        box.textContent = '✓ ' + data.message;
+        box.classList.remove('error');
+      } catch (error) {
+        box.textContent = error.message;
+        box.classList.add('error');
+      }
+      ladeSpieler();
+    });
+    ladeSpieler();
+  }
+
   // ------------------------------------------------------------ Zeichnen
   const PANES = {ki: [drawKi, bindKi], aao: [drawAao, bindAao], stichworte: [drawStichworte, bindStichworte], fahrzeuge: [drawFahrzeuge, bindFahrzeuge], funk: [drawFunk, bindFunk],
-                 wetter: [drawWetter, bindWetter]};
+                 wetter: [drawWetter, bindWetter], spieler: [drawSpieler, bindSpieler]};
 
   function draw() {
+    const spielerTab = modal().querySelector('.settingsTabs button[data-tab="spieler"]');
+    spielerTab?.classList.toggle('hidden', !isAdmin());
+    if (tab === 'spieler' && !isAdmin()) tab = 'ki';
     modal().querySelectorAll('.settingsTabs button').forEach(b => b.setAttribute('aria-selected', String(b.dataset.tab === tab)));
     const pane = $('settingsPane'), discord = $('discordAlarmBox');
     if (tab === 'discord') {
@@ -297,5 +359,5 @@ const WBEinstellungen = (() => {
   }
 
   init();
-  return {open, close, sync, draw};
+  return {open, close, sync, draw, isOpen};
 })();

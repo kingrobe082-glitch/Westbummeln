@@ -577,6 +577,15 @@ def test_konten_suche_nur_fuer_moderation(people):
     assert chefin['self'] and not chefin['canBan'] and not chefin['canDelete']
 
 
+def test_konten_nach_namen_fuer_raumspieler(people):
+    """Raumeinstellungen „Spieler & Rollen“: genau die Spieler des Raums, in deren Reihenfolge."""
+    clients, _ = people
+    assert clients['Spieler'].client.get('/konten?namen=Spieler').status_code == 403
+    data = clients['Chefin'].client.get('/konten?namen=Zweiter,Spieler,Gibtsnicht,Zweiter,').json()
+    assert [a['name'] for a in data['accounts']] == ['Zweiter', 'Spieler']
+    assert all(a['canDispatchRole'] for a in data['accounts'])
+
+
 def test_konten_sperren_und_entsperren(people):
     clients, users = people
     response = konten(clients['Moderator'], 'ban', name='spieler', duration='1d', reason='Störfunk')

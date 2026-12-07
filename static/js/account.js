@@ -2,12 +2,18 @@ let accountBusy = false;
 let developerAccount = false;
 // Leitstelle besetzen: Rolle „Leitstelle“ oder Admin (der Server prüft es beim Besetzen erneut).
 let dispatchAllowed = false;
+// Rolle des eigenen Kontos (user, moderator, admin); Admins vergeben die Rolle „Leitstelle“.
+let siteRole = 'user';
 let publicRoomCode = '';
 let mailEnabled = false;
 let resetCode = '';  // aus dem Link in der E-Mail (?reset=…)
-function showAccount({ name, developer, staff, hasPassword, email, dispatch }) {
+function showAccount({ name, developer, staff, hasPassword, email, dispatch, role }) {
   developerAccount = Boolean(developer);
   dispatchAllowed = Boolean(dispatch);
+  siteRole = role || 'user';
+  $('openAdmin').classList.toggle('hidden', !developer);
+  if (!developer) closeAdmin();
+  if (typeof WBEinstellungen !== 'undefined' && WBEinstellungen.isOpen?.()) WBEinstellungen.draw();
   if (typeof state !== 'undefined' && state && typeof render === 'function') render();
   $('moderationLink').classList.toggle('hidden', !staff);
   $('passwordForm').classList.toggle('hidden', !hasPassword);
@@ -353,7 +359,25 @@ $('kontenList').addEventListener('click', event => {
   else kontenForm(row, button.dataset.konto);
 });
 $('kontenSearch').addEventListener('submit', event => { event.preventDefault(); loadKonten(); });
-$('developerPanel').addEventListener('toggle', () => { if ($('developerPanel').open && !kontenLoaded) loadKonten(); });
+// Fenster „Verwaltung“ (Kopfzeile, auch im Spiel; Moderation und Admins)
+const adminModal = () => $('adminModal');
+function openAdmin() {
+  adminModal().classList.remove('hidden');
+  document.body.classList.add('settingsOpen');
+  if (!kontenLoaded) loadKonten();
+  $('kontenQuery').focus();
+}
+function closeAdmin() {
+  if (adminModal().classList.contains('hidden')) return;
+  adminModal().classList.add('hidden');
+  if (!document.querySelector('.settingsModal:not(.hidden)')) document.body.classList.remove('settingsOpen');
+  $('openAdmin').focus();
+}
+$('openAdmin').addEventListener('click', openAdmin);
+$('openAdminInline').addEventListener('click', openAdmin);
+$('adminClose').addEventListener('click', closeAdmin);
+adminModal().addEventListener('click', event => { if (event.target === adminModal()) closeAdmin(); });
+document.addEventListener('keydown', event => { if (event.key === 'Escape') closeAdmin(); });
 $('radioFilter').onchange = () => { if (state) render(); };
 const loginErrors = {
   cancel: 'Discord-Anmeldung abgebrochen.',
