@@ -21,6 +21,27 @@
 
   const kurz = e => /^LZ\d$/.test(e) ? `LZ ${e.slice(2)}` : e;
 
+  // Eigene Stichworte des Raums (Raumeinstellungen → AAO) als eigene Gruppe in der Auswahl.
+  let eigenStand = '';
+  function syncEigene() {
+    const eigene = state?.stichworte_eigen || {};
+    const stand = JSON.stringify(eigene);
+    if (stand === eigenStand) return;
+    eigenStand = stand;
+    for (const [key, s] of [...byKey]) if (s.eigen) byKey.delete(key);
+    const list = Object.entries(eigene).map(([key, d]) =>
+      ({key, name: d.name, gruppe: 'Eigene Stichworte', beschreibung: d.beschreibung, eigen: true}));
+    for (const s of list) byKey.set(s.key, s);
+    const select = $('stichwort');
+    const value = select.value;
+    select.querySelector('optgroup[data-eigen]')?.remove();
+    if (list.length) select.insertAdjacentHTML('beforeend', `<optgroup data-eigen label="Eigene Stichworte">${list.map(s =>
+      `<option value="${esc(s.key)}">${esc(s.key)} – ${esc(s.name)}</option>`).join('')}</optgroup>`);
+    select.value = byKey.has(value) ? value : '';
+    if (select.value !== value) load();
+  }
+  window.WBAao = {sync: syncEigene};
+
   function showInfo() {
     const s = byKey.get($('stichwort').value);
     $('aaoInfo').textContent = s ? [s.name, s.beschreibung, s.hinweis, s.basis && `baut auf ${s.basis} auf`]

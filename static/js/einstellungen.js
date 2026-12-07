@@ -110,15 +110,26 @@ const WBEinstellungen = (() => {
   }
 
   // ------------------------------------------------------------ AAO
+  // Eigene Stichworte (state.stichworte_eigen) stehen als eigene Gruppe in der Auswahl; „＋ Neues eigenes
+  // Stichwort“ öffnet ein leeres Formular. Gespeichert über settings/stichwort_eigen (game/engine.py).
+  const NEU = '__neu';
+  const kompakt = t => String(t || '').replace(/\s/g, '').toUpperCase();
+
   function drawAao() {
     const eigen = state?.aao_eigen || {};
+    const eigene = state?.stichworte_eigen || {};
     const groups = {};
     const AAO = aaoListe();
     aaoKey = aaoKey || AAO[0]?.key || '';
+    if (aaoKey !== NEU && !AAO.some(x => x.key === aaoKey) && !eigene[aaoKey]) aaoKey = AAO[0]?.key || '';
     for (const s of AAO) (groups[s.gruppe] ||= []).push(s);
     const options = Object.entries(groups).map(([gruppe, list]) => `<optgroup label="${escape(gruppe)}">` +
       list.map(s => `<option value="${escape(s.key)}" ${s.key === aaoKey ? 'selected' : ''}>${eigen[s.key] ? '✏️ ' : ''}${escape(s.key)} · ${escape(s.name)}</option>`).join('') +
-      '</optgroup>').join('');
+      '</optgroup>').join('') +
+      `<optgroup label="Eigene Stichworte">${Object.entries(eigene).map(([key, d]) =>
+        `<option value="${escape(key)}" ${key === aaoKey ? 'selected' : ''}>⭐ ${escape(key)} · ${escape(d.name)}</option>`).join('')}
+        <option value="${NEU}" ${aaoKey === NEU ? 'selected' : ''}>＋ Neues eigenes Stichwort …</option></optgroup>`;
+    if (aaoKey === NEU || eigene[aaoKey]) return drawEigenes(options, aaoKey === NEU ? null : aaoKey, eigene[aaoKey]);
     const s = AAO.find(x => x.key === aaoKey) || AAO[0];
     if (!s) return '<p class="small">Keine AAO geladen.</p>';
     const changed = Object.keys(eigen);
@@ -133,8 +144,46 @@ const WBEinstellungen = (() => {
       ${changed.length ? `<p class="small">Angepasst: ${changed.map(k => `<b>${escape(k)}</b>`).join(', ')}</p>` : ''}`;
   }
 
+  function drawEigenes(options, key, d) {
+    d = d || {name: '', beschreibung: '', alarm: '', wie: 'B 1', rtw: 0, nef: 0};
+    const arten = aaoListe().filter(s => s.art).map(s =>
+      `<option value="${escape(s.key)}" ${s.key === d.wie ? 'selected' : ''}>${escape(s.key)} · ${escape(s.name)}</option>`).join('');
+    const zahl = (id, wert, max, label) => `<label class="settingsLabel eigenZahl">${label}<input id="${id}" type="number" min="0" max="${max}" value="${wert}"></label>`;
+    return `<p class="small">Eigene Stichworte gelten nur in diesem Raum (und in deinen neuen Räumen). Die Leitstelle wählt sie wie jedes andere Stichwort; die KI-Leitstelle erzeugt sie nicht von selbst.</p>
+      <label class="settingsLabel">Stichwort<select id="aaoSelect">${options}</select></label>
+      <div class="eigenGrid">
+        <label class="settingsLabel">Stichwort (Kürzel)<input id="eKey" maxlength="16" value="${escape(key || '')}" ${key ? 'readonly' : ''} placeholder="z. B. BMA E oder TH Tür" autocomplete="off" spellcheck="false"></label>
+        <label class="settingsLabel">Name / Meldebild<input id="eName" maxlength="40" value="${escape(d.name)}" placeholder="z. B. Brandmeldeanlage Altenheim"></label>
+      </div>
+      <label class="settingsLabel">Beschreibung (optional)<input id="eBeschreibung" maxlength="120" value="${escape(d.beschreibung)}"></label>
+      <label class="settingsLabel">Einsatz läuft ab wie<select id="eWie">${arten}</select></label>
+      <label class="settingsLabel">Alarmierung (AAO)<textarea id="eAlarm" rows="3" spellcheck="false" placeholder="zuständig: 1 HLF 20, 1 LF 20; LZ1: 1 DLK 23/12">${escape(d.alarm)}</textarea></label>
+      <p class="small settingsHelp">Form: <code>Einheit: Anzahl Typ, Anzahl Typ; Einheit: …</code> · Einheiten: <code>zuständig</code>, <code>LZ1</code>–<code>LZ6</code>, <code>alle LZ</code>, <code>LZ1 oder LZ6</code> · <code>LZ5: alle</code> = ganzer Zug · leer = nur Rettungsdienst</p>
+      <div class="row">${zahl('eRtw', d.rtw, 5, 'RTW')}${zahl('eNef', d.nef, 2, 'NEF')}</div>
+      <div class="row"><button type="button" id="eSave">${key ? 'Speichern' : 'Stichwort anlegen'}</button>
+        ${key ? '<button type="button" id="eDelete" class="danger">Löschen</button>' : ''}</div>`;
+  }
+
+  function bindEigenes() {
+    $('eSave')?.addEventListener('click', async () => {
+      const stichwort = $('eKey').value.trim();
+      await save({kind: 'stichwort_eigen', stichwort, name: $('eName').value, beschreibung: $('eBeschreibung').value,
+                  wie: $('eWie').value, alarm: $('eAlarm').value, rtw: Number($('eRtw').value) || 0, nef: Number($('eNef').value) || 0});
+      if ($('settingsNotice').classList.contains('error')) return;
+      aaoKey = Object.keys(state?.stichworte_eigen || {}).find(k => kompakt(k) === kompakt(stichwort)) || aaoKey;
+      draw();
+    });
+    $('eDelete')?.addEventListener('click', async () => {
+      if (!confirm(`Eigenes Stichwort „${aaoKey}“ löschen?`)) return;
+      const key = aaoKey;
+      aaoKey = '';
+      await save({kind: 'stichwort_eigen', stichwort: key, loeschen: true});
+    });
+  }
+
   function bindAao() {
-    $('aaoSelect')?.addEventListener('change', e => { aaoKey = e.target.value; draw(); });
+    $('aaoSelect')?.addEventListener('change', e => { aaoKey = e.target.value; $('settingsNotice').textContent = ''; draw(); });
+    bindEigenes();
     $('aaoSave')?.addEventListener('click', () => save({kind: 'aao', stichwort: aaoKey, alarm: $('aaoText').value}));
     $('aaoReset')?.addEventListener('click', () => save({kind: 'aao', stichwort: aaoKey, alarm: ''}));
   }
@@ -187,6 +236,27 @@ const WBEinstellungen = (() => {
   }
 
   // ------------------------------------------------------------ Fahrzeuge
+  // Eigene Fahrzeuge (ID „EIGEN-…“): anlegen mit Typ, Löschzug und Funkrufname; löschen, wenn frei auf der Wache.
+  let FLOTTE = null;
+  const flotte = () => {
+    if (!FLOTTE) { try { FLOTTE = JSON.parse($('flotte-daten').textContent); } catch { FLOTTE = {einheiten: [], typen: []}; } }
+    return FLOTTE;
+  };
+  const istEigen = v => String(v.id).startsWith('EIGEN-');
+
+  function drawNeuesFahrzeug() {
+    const f = flotte();
+    const zuege = f.einheiten.filter(e => /^LZ\d$/.test(e.id));
+    return `<details class="eigenFahrzeug"><summary>＋ Eigenes Fahrzeug in Dienst stellen</summary>
+      <div class="eigenGrid">
+        <label class="settingsLabel">Typ<select id="nfTyp">${(f.typen || []).map(t => `<option value="${escape(t.typ)}">${escape(t.typ)} (${t.sitze} Sitze)</option>`).join('')}</select></label>
+        <label class="settingsLabel">Wache<select id="nfEinheit">${zuege.map(e => `<option value="${escape(e.id)}">${escape(e.id.replace('LZ', 'LZ '))} · ${escape(e.name)}</option>`).join('')}</select></label>
+      </div>
+      <label class="settingsLabel">Funkrufname<input id="nfCall" maxlength="55" placeholder="z. B. Florian Westbummeln 5 HLF 20-2"></label>
+      <p class="small">RTW und NEF fahren für den Rettungsdienst und stehen an der gewählten Wache.</p>
+      <div class="row"><button type="button" id="nfSave">In Dienst stellen</button></div></details>`;
+  }
+
   function drawFahrzeuge() {
     const q = query.trim().toLowerCase();
     const list = (state?.vehicles || []).filter(v => !q || `${v.call} ${v.kind || ''}`.toLowerCase().includes(q));
@@ -195,9 +265,10 @@ const WBEinstellungen = (() => {
       return `<div class="settingsVehicle" data-vehicle="${escape(v.id)}">
         <input class="vCall" value="${escape(v.call)}" maxlength="55" aria-label="Funkrufname ${escape(v.call)}">
         ${kfz ? `<input class="vSeats" type="number" min="1" max="12" value="${v.seats}" aria-label="Sitzplätze">` : '<span class="small">Anhänger</span>'}
-        <button type="button" class="vSave">Speichern</button></div>`;
+        <span class="vButtons">${istEigen(v) ? '<span class="badgeEigen">eigen</span>' : ''}<button type="button" class="vSave">Speichern</button>${istEigen(v) ? '<button type="button" class="vDelete danger">Löschen</button>' : ''}</span></div>`;
     }).join('');
     return `<p class="small">Funkrufname und Sitzplätze je Fahrzeug, nur für diesen Raum.</p>
+      ${drawNeuesFahrzeug()}
       <input id="vehSettingsSearch" placeholder="Suchen, z. B. HLF oder Altstadt" value="${escape(query)}" aria-label="Fahrzeug suchen">
       <div class="settingsVehicles">${rows || '<p class="small">Kein Fahrzeug gefunden.</p>'}</div>
       ${list.length > 150 ? `<p class="small">${list.length - 150} weitere – bitte die Suche eingrenzen.</p>` : ''}`;
@@ -218,6 +289,16 @@ const WBEinstellungen = (() => {
       save({kind: 'vehicle', vehicle: row.dataset.vehicle, call: row.querySelector('.vCall').value,
             seats: row.querySelector('.vSeats') ? Number(row.querySelector('.vSeats').value) : 0});
     }));
+    modal().querySelectorAll('.settingsVehicle .vDelete').forEach(button => button.addEventListener('click', () => {
+      const row = button.closest('.settingsVehicle');
+      if (confirm(`Fahrzeug „${row.querySelector('.vCall').value}“ außer Dienst stellen (löschen)?`)) {
+        save({kind: 'fahrzeug_loeschen', vehicle: row.dataset.vehicle});
+      }
+    }));
+    $('nfSave')?.addEventListener('click', async () => {
+      await save({kind: 'fahrzeug_neu', typ: $('nfTyp').value, einheit: $('nfEinheit').value, call: $('nfCall').value});
+      if (!$('settingsNotice').classList.contains('error')) { query = ''; draw(); }
+    });
   }
 
   // ------------------------------------------------------------ Funkkanäle

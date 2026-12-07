@@ -155,8 +155,10 @@ def einordnen(title):
     if stichwort and '·' in text:
         text = text.split('·', 1)[1]  # nur das Meldebild; 'B 3' selbst soll keine Regel auslösen
     regel = next((kind for pattern, kind in REGELN if re.search(pattern, text)), None)
-    standard = AAO_ART.get(stichwort)
-    if standard and (stichwort in AAO_VORRANG or regel in (None, 'klein', 'sonstig')
+    # Eigenes Stichwort (Raumeinstellungen): Einsatzart „wie“ ein Stichwort der AAO.
+    wie = (aao.info(stichwort) or {}).get('wie') if stichwort else None
+    standard = AAO_ART.get(stichwort) or AAO_ART.get(wie)
+    if standard and (stichwort in AAO_VORRANG or wie in AAO_VORRANG or regel in (None, 'klein', 'sonstig')
                      or _FAMILIE[KATALOG[regel][1]] != _FAMILIE[KATALOG[standard][1]]):
         return standard
     return regel or 'sonstig'

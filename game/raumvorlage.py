@@ -1,6 +1,7 @@
 """Raumeinstellungen am Konto merken und in neue eigene Räume übernehmen.
 
-Was die Raumverwaltung unter „Raumeinstellungen“ ändert (AAO, Stichworte, Fahrzeuge, Funkkanäle,
+Was die Raumverwaltung unter „Raumeinstellungen“ ändert (AAO, eigene Stichworte, Stichworte, Fahrzeuge
+und eigene Fahrzeuge, Funkkanäle,
 Wetter, Rollen, Discord-Alarmkanal), speichert game/views.py nach jeder Änderung im Konto des
 Raumbesitzers (accounts.User.raum_einstellungen). rooms.create_room übernimmt es in jeden neuen Raum
 dieses Kontos. Der öffentliche Raum hat keinen Besitzer und speichert nichts.
@@ -10,7 +11,8 @@ geprüft; Ungültiges (z. B. ein Fahrzeug, das es nicht mehr gibt) fällt still 
 """
 from game import aao, engine
 
-KEYS = ('aao', 'stichwort_faktor', 'channels', 'roles', 'weather', 'vehicles', 'discord_alarm_webhook')
+KEYS = ('aao', 'stichworte_eigen', 'stichwort_faktor', 'channels', 'roles', 'weather', 'vehicles', 'fahrzeuge_eigen',
+        'discord_alarm_webhook')
 
 
 def _standard():
@@ -23,6 +25,8 @@ def exportieren(r):
     daten = {}
     if r.get('aao'):
         daten['aao'] = dict(r['aao'])
+    if r.get('stichworte_eigen'):
+        daten['stichworte_eigen'] = {k: dict(d) for k, d in r['stichworte_eigen'].items()}
     if r.get('stichwort_faktor'):
         daten['stichwort_faktor'] = dict(r['stichwort_faktor'])
     for key in ('ki_leitstelle', 'ki_gf', 'ki_nach_spielern'):
@@ -43,6 +47,11 @@ def exportieren(r):
             fahrzeuge[vid] = {'call': v['call'], 'seats': v.get('seats')}
     if fahrzeuge:
         daten['vehicles'] = fahrzeuge
+    # Eigene Fahrzeuge mit dem aktuellen Rufnamen (in der Reihenfolge, in der sie angelegt wurden).
+    eigene = [{**d, 'call': r['vehicles'][vid]['call']} for vid, d in (r.get('fahrzeuge_eigen') or {}).items()
+              if vid in r['vehicles']]
+    if eigene:
+        daten['fahrzeuge_eigen'] = eigene
     if r.get('discord_alarm_webhook'):
         daten['discord_alarm_webhook'] = r['discord_alarm_webhook']
     return daten
@@ -60,6 +69,13 @@ def anwenden(r, daten):
                 changed = True
             except ValueError:
                 pass
+    for key, werte in list((daten.get('stichworte_eigen') or {}).items())[:engine.EIGENE_STICHWORTE_MAX]:
+        try:
+            key, werte = engine.pruefe_eigenes_stichwort({**werte, 'stichwort': key}, r.get('stichworte_eigen', {}))
+        except (ValueError, TypeError, AttributeError):
+            continue
+        r.setdefault('stichworte_eigen', {})[key] = werte
+        changed = True
     erlaubt = {entry['key'] for entry in engine.ki_stichworte()}
     gespeichert = engine.rd_faktoren_umstellen(dict(daten.get('stichwort_faktor') or {}))
     faktoren = {k: f for k, f in gespeichert.items()
@@ -101,6 +117,17 @@ def anwenden(r, daten):
         if engine.is_kfz(v) and isinstance(seats, int) and not isinstance(seats, bool) and 1 <= seats <= 12:
             v['seats'] = seats
             fleet = True
+    eigene = daten.get('fahrzeuge_eigen')
+    for werte in (eigene if isinstance(eigene, list) else [])[:engine.EIGENE_FAHRZEUGE_MAX]:
+        try:
+            werte = engine.pruefe_eigenes_fahrzeug(werte)
+        except (ValueError, TypeError, AttributeError):
+            continue
+        r['fahrzeug_seq'] = r.get('fahrzeug_seq', 0) + 1
+        vid = f'{engine.EIGENE_PREFIX}{r["fahrzeug_seq"]}'
+        r.setdefault('fahrzeuge_eigen', {})[vid] = werte
+        r['vehicles'][vid] = engine.new_vehicle(r, vid)
+        fleet = True
     if fleet:
         r['fleet_rev'] = r.get('fleet_rev', 0) + 1
         changed = True

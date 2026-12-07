@@ -325,9 +325,16 @@ body.settingsOpen{overflow:hidden}
 .settingsVehicles{max-height:50vh;overflow:auto;margin-top:8px;border-top:1px solid var(--line)}
 .settingsVehicle{display:grid;grid-template-columns:1fr 70px auto;gap:6px;align-items:center;padding:5px 0;border-bottom:1px solid var(--line)}
 .settingsVehicle input{min-width:0}
+.settingsVehicle .vButtons{display:flex;gap:6px;align-items:center;justify-content:flex-end;flex-wrap:wrap}
+.eigenGrid{display:grid;grid-template-columns:1fr 2fr;gap:0 10px}
+.eigenGrid .settingsLabel input,.eigenGrid .settingsLabel select,.settingsLabel>input{display:block;width:100%;margin-top:4px;box-sizing:border-box}
+.settingsLabel.eigenZahl>input{width:80px}
+.eigenFahrzeug{margin:8px 0;padding:6px 10px;border:1px solid var(--line);border-radius:4px}
+.eigenFahrzeug summary{cursor:pointer;font-weight:600}
+@media(max-width:600px){.eigenGrid{grid-template-columns:1fr}}
 .inactiveTab{display:none!important}
 #settingsModal .discordAlarmBox{margin-top:0;border-top:0}
-@media(max-width:600px){.settingsVehicle{grid-template-columns:1fr 60px}.settingsVehicle .vSave{grid-column:1/-1}}
+@media(max-width:600px){.settingsVehicle{grid-template-columns:1fr 60px}.settingsVehicle .vButtons{grid-column:1/-1}}
 /* Tastenkürzel & Stream Deck (static/js/tasten.js) */
 .keysList{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:4px 12px;font-size:13px}
 kbd{display:inline-block;min-width:1.6em;padding:1px 6px;border:1px solid var(--line-2);border-bottom-width:2px;border-radius:4px;background:var(--head);font:600 12px/1.4 var(--mono);text-align:center}

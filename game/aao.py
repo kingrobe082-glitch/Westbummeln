@@ -14,7 +14,9 @@ Alarmierung je Stichwort als Regeltext, nah am PDF:
 - `(LZ6: TLF 16/25)` = Sonderfall, wenn diese Einheit zuständig ist. `[Bedingung]` = nur bei Bedarf (optional).
 - `basis` = „Wie B 2 Y, zusätzlich …“: die Regeln der Basis gelten mit (Anzahlen addieren sich).
 """
+import contextvars
 import re
+from contextlib import contextmanager
 from functools import lru_cache
 
 from game import flotte as _flotte
@@ -335,11 +337,68 @@ def _compact(text):
 
 _KEYS = {_compact(k): k for k in STICHWORTE}
 
+# ------------------------------------------------------------------ Eigene Stichworte eines Raums
+# Die Raumverwaltung kann eigene Stichworte anlegen (Raumeinstellungen → AAO; game.engine prüft sie). Sie gelten
+# nur in ihrem Raum: game.engine setzt sie für die Dauer einer Aktion bzw. eines Spieltakts mit `raum()`.
+EIGENE_GRUPPE = 'Eigene Stichworte'
+_EIGENE = contextvars.ContextVar('aao_eigene_stichworte', default=None)
+
+
+def _eigene():
+    return _EIGENE.get() or {}
+
+
+def eigenes_stichwort(key, d):
+    """Gespeichertes eigenes Stichwort (name, beschreibung, alarm, wie, rtw, nef) im Format von STICHWORTE."""
+    rd = {typ: n for typ, n in (('RTW', d.get('rtw', 0)), ('NEF', d.get('nef', 0))) if n}
+    eintrag = dict(gruppe=EIGENE_GRUPPE, name=d['name'], beschreibung=d.get('beschreibung', ''),
+                   alarm=d.get('alarm', ''), wie=d.get('wie', ''), eigen=True)
+    if rd:
+        eintrag.update(meldungen=('Rettungsdienst',), rd=rd)
+    return eintrag
+
+
+@contextmanager
+def raum(eigene):
+    """Eigene Stichworte eines Raums ({Stichwort: gespeicherte Daten}) für die Dauer des Blocks."""
+    token = _EIGENE.set({k: eigenes_stichwort(k, d) for k, d in (eigene or {}).items()})
+    try:
+        yield
+    finally:
+        _EIGENE.reset(token)
+
+
+def info(stichwort):
+    """Daten eines Stichworts (AAO oder eigenes des aktuellen Raums); None, wenn unbekannt."""
+    return STICHWORTE.get(stichwort) or _eigene().get(stichwort)
+
+
+def bekannt(stichwort):
+    return info(stichwort) is not None
+
+
+def alle_stichworte():
+    return [*STICHWORTE, *_eigene()]
+
 
 def normalisiere(text):
-    """'B2Y', 'b 2 y', 'F2', 'TH1' → 'B 2 Y', 'B 2', 'TH 1'. None, wenn unbekannt."""
+    """'B2Y', 'b 2 y', 'F2', 'TH1' → 'B 2 Y', 'B 2', 'TH 1'. None, wenn unbekannt (auch eigene Stichworte)."""
     compact = _compact(text)
-    return _KEYS.get(compact) or ALT.get(compact)
+    return (_KEYS.get(compact) or ALT.get(compact)
+            or next((k for k in _eigene() if _compact(k) == compact), None))
+
+
+def mit_eigenen(stichwort, eigene=()):
+    """eigene (Regeltexte des Raums) plus die Regeltexte eigener Stichworte in der Kette – Schlüssel für regeln()."""
+    texte = {s: info(s)['alarm'] for s in kette(stichwort) if info(s).get('eigen')}
+    texte.update(dict(eigene))
+    return tuple(sorted(texte.items()))
+
+
+def ist_standard(text):
+    """Gehört der Text zu einem Stichwort der AAO (oder einem alten Kürzel)? Eigene Stichworte zählen nicht."""
+    compact = _compact(text)
+    return compact in _KEYS or compact in ALT
 
 
 def stichwort_aus_titel(title):
@@ -352,7 +411,7 @@ def stichwort_aus_titel(title):
     if key:
         return key
     # Ohne „·“: längstes bekanntes Stichwort am Anfang („B 2 Y Wohnungsbrand“).
-    for k in sorted(STICHWORTE, key=len, reverse=True):
+    for k in sorted(alle_stichworte(), key=len, reverse=True):
         if re.match(re.escape(k) + r'(\b|$)', title.strip(), re.IGNORECASE):
             return k
     first = title.split()[0] if title.split() else ''
@@ -360,7 +419,7 @@ def stichwort_aus_titel(title):
 
 
 def titel(stichwort, meldebild=''):
-    meldebild = str(meldebild or '').strip() or STICHWORTE[stichwort]['name']
+    meldebild = str(meldebild or '').strip() or info(stichwort)['name']
     return f'{stichwort} · {meldebild}'
 
 
@@ -398,7 +457,7 @@ def kette(stichwort):
     result = []
     while stichwort:
         result.insert(0, stichwort)
-        stichwort = STICHWORTE[stichwort].get('basis')
+        stichwort = info(stichwort).get('basis')
     return result
 
 
@@ -406,9 +465,10 @@ def kette(stichwort):
 def regeln(stichwort, eigene=()):
     """Alle Regeln eines Stichworts inklusive Basis-Stufen und besonderer Regelungen (nicht verändern: Cache).
 
-    eigene: Regeltexte eines Raums, die die AAO ersetzen, als Tupel ((Stichwort, Text), …) (Raumeinstellungen)."""
+    eigene: Regeltexte eines Raums, die die AAO ersetzen, als Tupel ((Stichwort, Text), …) (Raumeinstellungen).
+    Eigene Stichworte stehen mit ihrem Regeltext darin, damit der Cache je Raum und Text stimmt."""
     texte = dict(eigene)
-    alle = [r for s in kette(stichwort) for r in parse_alarm(texte.get(s, STICHWORTE[s]['alarm']), s)]
+    alle = [r for s in kette(stichwort) for r in parse_alarm(texte.get(s, info(s)['alarm']), s)]
     for name, schwellen, einheit, typen, anzahl in BESONDERE:
         if not ab(stichwort, schwellen):
             continue
@@ -429,10 +489,10 @@ RD_MIG = {'RTW': 1, 'NEF': 1}
 
 def rd_bedarf(stichwort):
     """RTW/NEF laut AAO ({} ohne Rettungsdienst)."""
-    if stichwort not in STICHWORTE or 'Rettungsdienst' not in meldungen(stichwort):
+    if not bekannt(stichwort) or 'Rettungsdienst' not in meldungen(stichwort):
         return {}
-    if 'rd' in STICHWORTE[stichwort]:
-        return dict(STICHWORTE[stichwort]['rd'])
+    if 'rd' in info(stichwort):
+        return dict(info(stichwort)['rd'])
     return dict(RD_MANV if stichwort.startswith('MANV') else RD_MIG)
 
 
@@ -440,7 +500,7 @@ def meldungen(stichwort):
     """Virtuelle Kräfte über die Leitstelle (Rettungsdienst, Polizei, Presse …), keine Fahrzeuge."""
     result = []
     for s in kette(stichwort):
-        result += [m for m in STICHWORTE[s].get('meldungen', ()) if m not in result]
+        result += [m for m in info(s).get('meldungen', ()) if m not in result]
     if ab(stichwort, PRESSE_AB) and PRESSE not in result:
         result.append(PRESSE)
     return result
@@ -448,7 +508,7 @@ def meldungen(stichwort):
 
 def passt_zum_ort(stichwort, ort):
     """Ortsbedingung (VEG nur an Feld/Wald, Schiene nur an einer Bahnstrecke)."""
-    need = STICHWORTE.get(stichwort, {}).get('orte')
+    need = (info(stichwort) or {}).get('orte')
     return not need or bool(set(need) & set(ORTE.get(ort, ())))
 
 
@@ -513,7 +573,7 @@ def _dist(a, b):
 def _slots(stichwort, zust, eigene=()):
     """Regeln in einzelne Plätze (je ein Fahrzeug) auflösen."""
     slots, alle_einheiten = [], []
-    for r in regeln(stichwort, eigene):
+    for r in regeln(stichwort, mit_eigenen(stichwort, eigene)):
         if r['alle']:
             alle_einheiten.append((r['einheit'], r))
             continue
@@ -554,7 +614,7 @@ def vorschlag(stichwort, fahrzeuge, *, ort=None, pos=None, frei=lambda v: True, 
     optional, hinweis}], 'fehlt': [{regel, hinweis, optional}], 'meldungen': [...]}. status: 'alarmiert' (schon
     da), 'neu' (laut AAO), 'ersatz' (anderes Fahrzeug oder andere Einheit, Grund in hinweis).
     """
-    if stichwort not in STICHWORTE:
+    if not bekannt(stichwort):
         raise ValueError('Unbekanntes Stichwort')
     fahrzeuge = list(fahrzeuge)
     by_id = {v['id']: v for v in fahrzeuge}
@@ -715,8 +775,8 @@ def vorschlag(stichwort, fahrzeuge, *, ort=None, pos=None, frei=lambda v: True, 
     virtuell = meldungen(stichwort)
     if rd and any(einheit_von(v) == RD_EINHEIT for v in fahrzeuge):
         virtuell = [m for m in virtuell if m != 'Rettungsdienst']  # fährt als RTW/NEF mit
-    return {'stichwort': stichwort, 'name': STICHWORTE[stichwort]['name'], 'zustaendig': zust, 'nachbar': nachbar,
-            'hinweis': STICHWORTE[stichwort].get('hinweis', ''), 'fahrzeuge': ergebnis, 'fehlt': fehlt,
+    return {'stichwort': stichwort, 'name': info(stichwort)['name'], 'zustaendig': zust, 'nachbar': nachbar,
+            'hinweis': info(stichwort).get('hinweis', ''), 'fahrzeuge': ergebnis, 'fehlt': fehlt,
             'meldungen': virtuell}
 
 
