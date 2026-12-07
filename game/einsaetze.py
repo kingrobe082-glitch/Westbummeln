@@ -46,6 +46,9 @@ KATALOG = {
     'wald': ('VEG 2 · Waldbrand', 'brand', GROSS, '🌲', {'fw': 3}, 0.6, 3, .4),
     'vu_p': ('TH 2 · VU P-Klemmt (Person eingeklemmt)', 'vu', GROSS, '🚑', {'fw': 4, 'rtw': 2, 'nef': 1}, 0.6, 0, 1),
     'abc': ('ABC 2 · Gefahrgutunfall', 'th', GROSS, '☣️', {'fw': 3, 'rtw': 1}, 0.6, 0, .15),
+    # Vollalarm (Schleife 7): alles rollt, die Arbeit dauert entsprechend. Häufigkeit 0: nie von der KI.
+    'vollalarm': ('Schleife 7 · Vollalarm', 'brand', GROSS, '🚨', {'fw': 10, 'dlk': 3, 'rtw': 3, 'nef': 1}, 0.25, 3,
+                  0),
     'manv': ('MANV 1 · Busunfall', 'vu', GROSS, '🚌', {'fw': 2, 'rtw': 3, 'nef': 1}, 0.6, 0, .15),
     # Rettungsdienst (Stichwörter Rhein-Erft-Kreis): Stufe 1 ohne, Stufe 2 mit Notarzt
     'rd_int': ('INTERN 1 · Internistischer Notfall', 'rd', KLEIN, '❤️', {'rtw': 1}, 2.0, 0, 3),
@@ -87,7 +90,7 @@ AAO_ART = {
     'TH 1': 'sonstig', 'TH 2': 'vu_p', 'TH Y': 'vu_p', 'TH 3': 'vu_p', 'TH Öl': 'oel', 'TH Wasser': 'wasser',
     'TH Sturm': 'baum', 'TH Tier': 'tier', 'TH Bahn': 'vu_p', 'TH Drohne': 'sonstig', 'TH Strom': 'sonstig',
     'ABC 1': 'gas', 'ABC 2': 'abc', 'ABC 3': 'abc', 'MANV 1': 'manv', 'MANV 2': 'manv', 'Verpflegung': 'sonstig',
-    'Nachschub': 'sonstig', 'Führung': 'sonstig',
+    'Nachschub': 'sonstig', 'Führung': 'sonstig', 'Schleife 7': 'vollalarm',
     'INTERN 1': 'rd_int', 'INTERN 2': 'rd_na', 'CHRG 1': 'rd_sturz', 'CHRG 2': 'rd_trauma',
     'GYN 1': 'rd_geburt', 'GYN 2': 'rd_gyn', 'KIND 1': 'rd_kind', 'KIND 2': 'rd_kind_na',
 }

@@ -54,6 +54,10 @@ def test_schleife_7_alarmiert_alle_fahrzeuge():
     assert 'nicht frei' in [f['hinweis'] for f in result['fehlt']]
     assert aao.stichwort_aus_titel('Schleife 7 · Vollalarm') == 'Schleife 7'
     assert aao.rd_bedarf('Schleife 7') == {'RTW': 3, 'NEF': 1}
+    # Eigene Einsatzart: groß und lange Arbeit, nicht „TH 1 · Hilfeleistung“ (war nach gut 20 s abgearbeitet).
+    inc = {'title': 'Schleife 7 · Vollalarm – alles rollt'}
+    assert einsaetze.art(inc) == 'vollalarm' and einsaetze.info(inc)['size'] == einsaetze.GROSS
+    assert einsaetze.dauer(inc) < einsaetze.dauer({'title': 'B 3 · Gewerbebrand'})
     assert 'Schleife 7' not in {aao.stichwort_aus_titel(t) for t, _ in einsaetze.ki_typen()}
 
 
