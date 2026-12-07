@@ -2268,8 +2268,38 @@ def _radio(r, pid, p, data, now, is_developer):
     emit(r, p['name'], msg, kind='funk', call=vehicle['call'] if vehicle else None)
 
 
+# Tutorial, Übung Gruppenführer: Übungseinsatz anfordern, wenn keine Spieler-Leitstelle alarmiert.
+UEBUNG_TITEL = 'B 1 · Mülleimerbrand'
+UEBUNG_PAUSE = 60  # Sekunden je Spieler zwischen zwei Übungseinsätzen
+
+
+def _uebungseinsatz(r, pid, p, data, now, is_developer):
+    """Kleinbrand in der Nähe der Wache des eigenen Fahrzeugs; das Fahrzeug wird sofort alarmiert."""
+    if r['dispatcher']:
+        raise ValueError('Die Leitstelle ist besetzt – sie alarmiert dich. Frag dort nach einem Einsatz.')
+    v = r['vehicles'].get(p['vehicle']) if p.get('vehicle') else None
+    if not v or not _free(v):
+        raise ValueError('Übernimm zuerst ein freies Fahrzeug, das auf der Wache steht')
+    if now - p.get('uebung_at', -UEBUNG_PAUSE) < UEBUNG_PAUSE:
+        raise ValueError('Bitte warte eine Minute bis zum nächsten Übungseinsatz')
+    taken = {tuple(i['pos']) for i in r['incidents'] if not i['closed']}
+    base = v.get('base') or BASE.get(aao.einheit_von(v), (0.5, 0.5))
+    orte = sorted(((name, x, y) for name, x, y in PLACES if safe_location((x, y)) and (x, y) not in taken),
+                  key=lambda o: (o[1] - base[0]) ** 2 + (o[2] - base[1]) ** 2)
+    if not orte:
+        raise ValueError('Gerade ist kein freier Einsatzort da – bitte gleich noch einmal')
+    name, x, y = orte[min(2, len(orte) - 1)]  # nicht direkt vor der Wache, aber in der Nähe
+    inc = new_incident(UEBUNG_TITEL, name, [x, y], 'KI-Leitstelle', now)
+    r['incidents'].append(inc)
+    _announce(r, 'incident', inc)
+    emit(r, 'KI-Leitstelle', f'Übungseinsatz für {p["name"]}: {UEBUNG_TITEL} – {name}.')
+    alarm(r, inc, v, now)
+    p['uebung_at'] = now
+
+
 ACTIONS = {
     'take_ls': _take_ls,
+    'uebungseinsatz': _uebungseinsatz,
     'leave_ls': _leave_ls,
     'claim': _claim,
     'release': _release,
