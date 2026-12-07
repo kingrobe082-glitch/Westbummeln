@@ -1,5 +1,6 @@
 """Progressive Web App: Manifest, Service Worker, Offline-Seite, Icons und Einbindung im <head>."""
 import json
+import re
 
 import pytest
 from django.contrib.staticfiles import finders
@@ -94,3 +95,14 @@ def test_head_links_pwa(client):
                     static('js/pwa.js'), static('css/pwa.css')):
         assert snippet in head, snippet
     assert '<script>' not in html  # CSP: keine Inline-Skripte
+
+
+def test_tutorial_ist_eingebunden_und_offline_verfuegbar(client):
+    html = client.get('/').content.decode()
+    assert 'id="tutorialStart"' in html and static('js/tutorial.js') in html
+    assert 'js/tutorial.js' in pwa.SHELL_FILES
+    # Jedes Element, das das Tutorial erklärt, gibt es auf der Seite.
+    with open(finders.find('js/tutorial.js'), encoding='utf-8') as file:
+        source = file.read()
+    for selector in re.findall(r"sel: '#([\w-]+)", source):
+        assert f'id="{selector}"' in html, selector

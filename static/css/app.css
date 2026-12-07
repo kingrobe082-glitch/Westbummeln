@@ -325,6 +325,20 @@ body.settingsOpen{overflow:hidden}
 .settingsVehicles{max-height:50vh;overflow:auto;margin-top:8px;border-top:1px solid var(--line)}
 .settingsVehicle{display:grid;grid-template-columns:1fr 70px auto;gap:6px;align-items:center;padding:5px 0;border-bottom:1px solid var(--line)}
 .settingsVehicle input{min-width:0}
+/* Tutorial (static/js/tutorial.js): Lichtkegel um das erklärte Element, Erklärfeld daneben */
+.tutorialSpot{position:fixed;z-index:3000;border:2px solid var(--focus);border-radius:6px;box-shadow:0 0 0 9999px #000000b8;pointer-events:none;transition:all .2s ease}
+.tutorialBox{position:fixed;z-index:3001;background:var(--surface);border:1px solid var(--line-2);border-radius:6px;padding:10px 14px 12px;box-shadow:0 18px 48px #000c}
+.tutorialSpot.leer{border:0}
+.tutorialBox h3{margin:2px 0 6px}
+.tutorialBox .tutorialRolle{color:var(--warn)}
+.tutorialBox p{margin:0 0 10px;line-height:1.45}
+.tutorialHead{display:flex;justify-content:space-between;align-items:center}
+.tutorialHead button{padding:0 8px}
+.tutorialBox .primary,.tutorialOffer .primary{background:var(--primary);border-color:var(--primary);color:#fff}
+.tutorialBox .primary:hover,.tutorialOffer .primary:hover{background:var(--primary-hover)}
+.tutorialOffer{position:fixed;z-index:2400;right:16px;bottom:16px;max-width:340px;background:var(--surface);border:1px solid var(--focus);border-radius:6px;padding:12px 14px;box-shadow:0 12px 32px #000a}
+.tutorialOffer span{display:block;margin:4px 0 8px}
+@media(prefers-reduced-motion:reduce){.tutorialSpot{transition:none}}
 .settingsVehicle .vButtons{display:flex;gap:6px;align-items:center;justify-content:flex-end;flex-wrap:wrap}
 .eigenGrid{display:grid;grid-template-columns:1fr 2fr;gap:0 10px}
 .eigenGrid .settingsLabel input,.eigenGrid .settingsLabel select,.settingsLabel>input{display:block;width:100%;margin-top:4px;box-sizing:border-box}
