@@ -12,7 +12,7 @@ from django.utils.html import format_html
 from game import rooms
 from moderation import bans, room_actions
 from moderation.errors import ModerationError
-from moderation.models import Ban, ModerationEvent, Room
+from moderation.models import Ban, ModerationEvent, Nutzungstag, Room
 
 admin.site.site_header = 'Westbummeln – Verwaltung'
 admin.site.site_title = 'Westbummeln'
@@ -105,6 +105,14 @@ class ModerationEventAdmin(ReadOnlyAdmin):
                 value = ', '.join(str(item) for item in value)
             parts.append(f'{labels.get(key, key)}: {value}')
         return '; '.join(parts)
+
+
+@admin.register(Nutzungstag)
+class NutzungstagAdmin(ReadOnlyAdmin):
+    """Tabelle zur Statistik im Spiel (Serverübersicht): eine Zeile je Tag."""
+    list_display = ('datum', 'aktive_konten', 'spitze_online', 'beitritte', 'raeume', 'einsaetze_spieler',
+                    'einsaetze_ki')
+    date_hierarchy = 'datum'
 
 
 @admin.register(LogEntry)

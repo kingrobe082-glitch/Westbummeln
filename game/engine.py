@@ -14,7 +14,7 @@ import secrets
 import time
 from collections import deque
 
-from game import aao, einsaetze, flotte, massnahmen, strassen
+from game import aao, einsaetze, flotte, massnahmen, statistik, strassen
 from game.parsing import to_int
 
 # Die Flotte steht in game/flotte.py (Einheiten, Typen, Fahrzeuge der FF Westbummeln).
@@ -1029,6 +1029,7 @@ def _ai_new_incident(r, now):
     title, _ = rng.choices(types, weights=[t[1] for t in types])[0]
     inc = new_incident(title, name, [x, y], 'KI-Leitstelle', now, seed=f'{r["ai_seed"]}:{r["ai_seq"]}')
     r['incidents'].append(inc)
+    statistik.zaehle('einsaetze_ki')
     _announce(r, 'incident', inc)
     r['ai_last'] = now
     r['ai_seq'] += 1
@@ -1848,6 +1849,7 @@ def _incident(r, pid, p, data, now, is_developer):
         raise ValueError('An dieser Stelle liegt eine Feuerwache oder ein Gerätehaus – anderen Einsatzort wählen')
     inc = new_incident(title, address, pos, p['name'], now)
     r['incidents'].append(inc)
+    statistik.zaehle('einsaetze_spieler')
     _announce(r, 'incident', inc)
     emit(r, 'Leitstelle', f'Neuer Einsatz: {inc["title"]} – {address}.')
     _alarm_aao_auswahl(r, inc, data.get('vehicles'), now)

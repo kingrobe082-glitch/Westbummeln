@@ -6,7 +6,7 @@ import logging
 
 from django.views.decorators.cache import never_cache
 
-from moderation import bans, konten
+from moderation import bans, konten, statistik
 from moderation.errors import ModerationError
 from westbummeln.security import over_limit, too_many_requests
 from westbummeln.views import BAD_REQUEST, account_id, json_reply, not_found, read_json
@@ -51,3 +51,17 @@ def accounts(request):
     except (KeyError, TypeError, AttributeError):
         logger.warning('Ungültige Anfrage an /konten (Konto %s)', account_id(request), exc_info=True)
         return json_reply({'error': BAD_REQUEST}, 400)
+
+
+@never_cache
+def statistics(request):
+    """GET /statistik: Nutzungsstatistik (Moderation und Admins)."""
+    if request.method != 'GET':
+        return not_found(request)
+    if not request.user.is_authenticated:
+        return json_reply({'error': 'Sitzung abgelaufen – bitte anmelden.'}, 401)
+    if not request.user.has_perm('moderation.view_nutzungstag'):
+        return json_reply({'error': 'Zugang nur für Moderation und Admins.'}, 403)
+    if over_limit(request, 'api'):
+        return too_many_requests()
+    return json_reply(statistik.bericht())

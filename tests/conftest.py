@@ -5,14 +5,16 @@ from django.core.cache import cache
 from django.test import Client
 
 from game import rooms
+from moderation import statistik
 
 
 @pytest.fixture(autouse=True)
 def fresh_server_state():
-    """Spielräume, IP-Limits und Login-Sperren liegen im Prozessspeicher: vor jedem Test leeren."""
+    """Spielräume, IP-Limits, Login-Sperren und Statistikzähler liegen im Prozessspeicher: vor jedem Test leeren."""
     rooms.rooms.clear()
     rooms.closed.clear()
     cache.clear()
+    statistik.zuruecksetzen()
     yield
     rooms.rooms.clear()
     rooms.closed.clear()

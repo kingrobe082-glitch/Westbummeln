@@ -89,6 +89,27 @@ class ModerationEvent(models.Model):
         return f'{self.get_action_display()} – {self.target_name or self.room_code}'
 
 
+class Nutzungstag(models.Model):
+    """Nutzung an einem Tag (deutsche Ortszeit), nur Zahlen ohne Personenbezug. Siehe moderation/statistik.py."""
+
+    datum = models.DateField('Datum', primary_key=True)
+    aktive_konten = models.PositiveIntegerField('aktive Konten', default=0)
+    spitze_online = models.PositiveIntegerField('höchstens gleichzeitig online', default=0)
+    beitritte = models.PositiveIntegerField('Raumbeitritte', default=0)
+    raeume = models.PositiveIntegerField('neue Räume', default=0)
+    einsaetze_spieler = models.PositiveIntegerField('Einsätze von Spielern', default=0)
+    einsaetze_ki = models.PositiveIntegerField('Einsätze der KI', default=0)
+
+    class Meta:
+        verbose_name = 'Nutzungstag'
+        verbose_name_plural = 'Nutzungsstatistik'
+        ordering = ['-datum']
+        default_permissions = ('view',)
+
+    def __str__(self):
+        return str(self.datum)
+
+
 class Room(models.Model):
     """Keine Tabelle: Die Spielräume liegen im Speicher (game.rooms). Das Modell gibt dem Admin einen
     Eintrag „Aktive Räume“ und trägt die Rechte für Raum-Moderation und Leitstellen-Übernahme."""

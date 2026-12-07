@@ -1,17 +1,21 @@
 """Middleware der Moderation (in settings.MIDDLEWARE nach AuthenticationMiddleware)."""
+import logging
 from zoneinfo import ZoneInfo
 
 from django.conf import settings
 from django.contrib.auth import logout
+from django.db import DatabaseError
 from django.http import HttpResponse
 from django.utils import timezone
 
+from moderation import statistik
 from moderation.bans import check_not_banned
 from moderation.errors import BannedError
 from westbummeln.security import over_limit
 from westbummeln.views import json_reply
 
 ADMIN_PREFIX = '/admin/'
+logger = logging.getLogger(__name__)
 
 
 def ban_guard(get_response):
@@ -51,5 +55,21 @@ def admin_guard(get_response):
             return get_response(request)
         finally:
             timezone.deactivate()
+
+    return middleware
+
+
+def statistik_speichern(get_response):
+    """Nach einer Anfrage höchstens einmal pro Minute die Nutzungszähler speichern (moderation/statistik.py).
+
+    Ein Fehler dabei darf die Antwort nie kaputtmachen; geloggt wird nur der Fehlertyp."""
+
+    def middleware(request):
+        response = get_response(request)
+        try:
+            statistik.speichern()
+        except DatabaseError as error:
+            logger.warning('Nutzungsstatistik konnte nicht gespeichert werden (%s).', type(error).__name__)
+        return response
 
     return middleware

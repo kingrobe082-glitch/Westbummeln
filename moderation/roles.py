@@ -23,6 +23,7 @@ MODERATOR_PERMISSIONS = [
     'moderation.lift_ban',
     'moderation.view_moderationevent',
     'moderation.view_rooms',
+    'moderation.view_nutzungstag',
     'moderation.kick_player',
     'moderation.close_room',
     'moderation.take_over_dispatch',

@@ -51,10 +51,12 @@
   </details>
   <a id="moderationLink" class="hidden small" href="/admin/">Moderation öffnen</a>
   <details id="developerPanel" class="hidden">
-    <summary>Serverübersicht, Online-Spieler &amp; Konten</summary>
+    <summary>Serverübersicht, Statistik, Online-Spieler &amp; Konten</summary>
     <div class="onlineHead"><button id="developerRefresh" type="button">Aktualisieren</button><a class="small" href="/admin/moderation/room/">Räume verwalten</a></div>
     <p id="developerStatus" role="status"></p>
     <div id="onlinePlayers" class="onlinePlayers" aria-live="polite"></div>
+    <h3 class="kontenTitle">Wie kommt das Spiel an?</h3>
+    <div id="statistik" class="statistik" aria-live="polite"><p class="small">Lade Statistik …</p></div>
     <h3 class="kontenTitle">Konten verwalten</h3>
     <form id="kontenSearch" class="onlineHead" role="search"><input id="kontenQuery" type="search" maxlength="64" placeholder="Benutzername suchen" aria-label="Benutzername suchen" autocomplete="off" spellcheck="false"><button type="submit">Suchen</button></form>
     <p id="kontenStatus" class="small" role="status"></p>

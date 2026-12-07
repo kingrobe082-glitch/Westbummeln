@@ -200,6 +200,65 @@ async function loadDeveloper() {
 $('developerRefresh').onclick = loadDeveloper;
 $('developerPanel').addEventListener('toggle', loadDeveloper);
 
+// Statistik „Wie kommt das Spiel an?“ (Moderation und Admins): Kennzahlen und Verläufe der letzten 30 Tage.
+// Kontozahlen gibt es rückwirkend, Spielaktivität (aktive Spieler, Einsätze) erst seit Einführung der Zählung.
+let statistikLoaded = false;
+const statDate = iso => { const [, m, d] = iso.split('-'); return `${d}.${m}.`; };
+function statChart(title, days, value, detail) {
+  const values = days.map(value);
+  const max = Math.max(1, ...values.filter(v => v != null));
+  const total = values.reduce((sum, v) => sum + (v || 0), 0);
+  const bars = days.map((day, i) => {
+    const v = values[i];
+    const tip = `${statDate(day.datum)}: ${v == null ? 'noch nicht erfasst' : detail(day)}`;
+    return `<div class="statBar${v == null ? ' leer' : ''}" title="${esc(tip)}" aria-label="${esc(tip)}" role="img">`
+      + `<i style="height:${v ? Math.max(2, Math.round(100 * v / max)) : 0}%"></i></div>`;
+  }).join('');
+  return `<div class="statChart"><h4>${esc(title)} <span class="small">(Summe ${total}, höchstens ${values.some(v => v) ? max : 0} am Tag)</span></h4>`
+    + `<div class="statBars">${bars}</div>`
+    + `<div class="statAxis"><span>${statDate(days[0].datum)}</span><span>heute</span></div></div>`;
+}
+function renderStatistik(data) {
+  const k = data.konten;
+  const days = data.verlauf;
+  const tile = (value, label) => `<div class="statTile"><strong>${esc(String(value))}</strong><span>${esc(label)}</span></div>`;
+  const n = v => v == null ? '–' : v;
+  const table = '<details class="statTable"><summary class="small">Als Tabelle</summary><table><thead><tr>'
+    + '<th>Tag</th><th>neue Konten</th><th>aktive Spieler</th><th>max. online</th><th>Räume</th><th>Einsätze Spieler</th><th>Einsätze KI</th>'
+    + '</tr></thead><tbody>' + days.slice().reverse().map(d => `<tr><td>${statDate(d.datum)}</td><td>${d.neueKonten}</td>`
+      + `<td>${n(d.aktiveKonten)}</td><td>${n(d.spitzeOnline)}</td><td>${n(d.raeume)}</td><td>${n(d.einsaetzeSpieler)}</td><td>${n(d.einsaetzeKi)}</td></tr>`).join('')
+    + '</tbody></table></details>';
+  $('statistik').innerHTML = '<div class="statTiles">'
+    + tile(k.gesamt, 'Konten insgesamt')
+    + tile(k.neu7, 'neu in 7 Tagen')
+    + tile(k.neu30, 'neu in 30 Tagen')
+    + tile(k.angemeldet7, 'angemeldet in 7 Tagen')
+    + tile(k.wiedergekommenProzent + ' %', 'wiedergekommen')
+    + tile(data.jetzt.players, 'gerade online')
+    + '</div>'
+    + `<p class="small">Anmeldung: ${k.passwort} Passwort · ${k.google} Google · ${k.discord} Discord · ${k.gesperrt} gesperrt. `
+    + `„Wiedergekommen“: ${k.wiedergekommen} Konten haben sich mindestens einen Tag nach der Registrierung noch einmal angemeldet.</p>`
+    + statChart('Neue Konten je Tag', days, d => d.neueKonten, d => `${d.neueKonten} neue Konten`)
+    + statChart('Aktive Spieler je Tag', days, d => d.aktiveKonten, d => `${d.aktiveKonten} aktive Spieler, höchstens ${d.spitzeOnline} gleichzeitig online`)
+    + statChart('Einsätze je Tag', days, d => d.einsaetzeSpieler == null ? null : d.einsaetzeSpieler + d.einsaetzeKi,
+      d => `${d.einsaetzeSpieler + d.einsaetzeKi} Einsätze (${d.einsaetzeSpieler} von Spielern, ${d.einsaetzeKi} von der KI), ${d.raeume} neue Räume`)
+    + `<p class="small">${data.erfasstSeit ? 'Spielaktivität wird erfasst seit ' + statDate(data.erfasstSeit) + ' – leere Tage davor sind noch nicht erfasst.' : 'Spielaktivität wird ab jetzt erfasst.'} `
+    + 'Nur Zahlen, keine Namen.</p>' + table;
+}
+async function loadStatistik() {
+  try {
+    const response = await fetch('/statistik', { cache: 'no-store' });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(data.error || 'Statistik gerade nicht verfügbar.');
+    statistikLoaded = true;
+    renderStatistik(data);
+  } catch (error) {
+    $('statistik').innerHTML = `<p class="small">${esc(error.message)}</p>`;
+  }
+}
+$('developerRefresh').addEventListener('click', loadStatistik);
+$('developerPanel').addEventListener('toggle', () => { if ($('developerPanel').open && !statistikLoaded) loadStatistik(); });
+
 // Konten verwalten (Moderation und Admins): suchen, sperren, entsperren, löschen (nur Admins).
 // Was erlaubt ist, sagt der Server je Konto (canBan, canUnban, canDelete) und prüft es beim Absenden erneut.
 const BAN_DURATIONS = [['1h', '1 Stunde'], ['1d', '1 Tag'], ['7d', '7 Tage'], ['perm', 'dauerhaft']];
