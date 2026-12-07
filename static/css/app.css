@@ -360,6 +360,22 @@ kbd{display:inline-block;min-width:1.6em;padding:1px 6px;border:1px solid var(--
 .onlinePlayer:first-child{border-top:0}
 .onlinePlayer .small{flex-basis:100%}
 .kontenTitle{margin:14px 0 4px;font-size:1rem}
+.statTiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:8px;margin:6px 0}
+.statTile{background:var(--field);border:1px solid var(--line);border-radius:4px;padding:6px 10px}
+.statTile strong{display:block;font:600 22px/1.2 var(--mono)}
+.statTile span{font-size:12px;color:var(--muted)}
+.statChart{margin:12px 0 4px}
+.statChart h4{margin:0 0 4px;font-size:13px;font-weight:600}
+.statBars{display:flex;align-items:flex-end;gap:2px;height:90px;border-bottom:1px solid var(--line);padding-top:4px}
+.statBar{flex:1;height:100%;display:flex;align-items:flex-end;min-width:0;cursor:default}
+.statBar i{display:block;width:100%;min-height:0;background:#5b9bd5;border-radius:4px 4px 0 0}
+.statBar.leer i{background:none}
+.statBar:hover i{background:#8cbce8}
+.statAxis{display:flex;justify-content:space-between;font-size:11px;color:var(--muted);margin-top:2px}
+.statTable{margin-top:8px}
+.statTable table{width:100%;border-collapse:collapse;font-size:12px}
+.statTable th,.statTable td{padding:2px 6px;border-bottom:1px solid var(--line);text-align:right}
+.statTable th:first-child,.statTable td:first-child{text-align:left}
 .kontenList .onlinePlayer{align-items:center}
 .kontenActions{display:flex;flex-wrap:wrap;gap:6px;flex-basis:100%}
 .kontenActions button{width:auto;padding:4px 10px}

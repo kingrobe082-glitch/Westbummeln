@@ -76,6 +76,7 @@ MIDDLEWARE = [
     'django.contrib.messages.middleware.MessageMiddleware',
     'django.middleware.clickjacking.XFrameOptionsMiddleware',
     'datenschutz.middleware.session_cleanup',
+    'moderation.middleware.statistik_speichern',
 ]
 
 ROOT_URLCONF = 'westbummeln.urls'

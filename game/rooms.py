@@ -14,7 +14,7 @@ import time
 
 from django.conf import settings
 
-from game import engine, raumvorlage
+from game import engine, raumvorlage, statistik
 from integrations import discord
 
 lock = threading.RLock()
@@ -100,6 +100,7 @@ def create_room(account_id, name, is_developer, now, vorlage=None):
     if len(rooms) >= settings.ROOM_MAX_TOTAL:
         raise ValueError('Zurzeit sind alle Räume belegt. Bitte versuche es später erneut.')
     r = _add_room(new_code(), account_id, name, now)
+    statistik.zaehle('raeume')
     if raumvorlage.anwenden(r, vorlage):
         engine.emit(r, 'System', 'Deine gespeicherten Raumeinstellungen wurden übernommen.')
     result = join(r, account_id, name, is_developer, now)
@@ -157,6 +158,7 @@ def room_info(r, account_id):
 def join(r, account_id, name, is_developer, now, site_admin=False):
     if account_id in r['banned']:
         raise ValueError(BANNED)
+    statistik.konto_aktiv(account_id)
     existing = next((p for p in r['players'].values() if p['account'] == account_id), None)
     if existing:
         # Gleiches Konto (neuer Tab, Reload): alte Spieler-ID statt zweitem Eintrag.
@@ -169,6 +171,7 @@ def join(r, account_id, name, is_developer, now, site_admin=False):
     if len(r['players']) >= limit:
         raise ValueError(f'Der Raum ist voll (höchstens {limit} Spieler).')
     result = engine.handle(r, {'action': 'join'}, account_id, name, is_developer, now)
+    statistik.zaehle('beitritte')
     if site_admin:
         r['players'][result['id']]['site_admin'] = True
     sync_admin(r)

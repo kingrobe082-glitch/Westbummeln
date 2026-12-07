@@ -610,3 +610,32 @@ def test_konten_loeschen_nur_admins_mit_bestaetigung(people, django_user_model):
     superuser.save(update_fields=['is_superuser'])
     assert 'Superuser' in konten(clients['Chefin'], 'delete', name='Moderator', confirm='Moderator').json()['error']
     assert konten(clients['Chefin'], 'delete', name='Gibtsnicht', confirm='x').status_code == 400
+
+
+# ------------------------------------------------------------------ Nutzungsstatistik (/statistik)
+
+def test_statistik_zaehlt_spiel_und_konten(people):
+    from moderation import statistik
+    from moderation.models import Nutzungstag
+
+    clients, _ = people
+    assert clients['Spieler'].client.get('/statistik').status_code == 403
+    clients['Spieler'].create()
+    clients['Zweiter'].room = clients['Spieler'].room
+    clients['Zweiter'].join()
+    assert clients['Spieler'].api('take_ls').status_code == 200
+    assert clients['Spieler'].api('incident', title='B 1 · Kleinbrand', address='Marktplatz').status_code == 200
+    data = clients['Moderator'].client.get('/statistik').json()
+    heute = data['verlauf'][-1]
+    assert heute['datum'] == statistik.heute().isoformat()
+    assert (heute['neueKonten'], heute['raeume'], heute['beitritte'], heute['einsaetzeSpieler']) == (4, 1, 2, 1)
+    assert heute['aktiveKonten'] == 2 and heute['spitzeOnline'] == 2
+    assert len(data['verlauf']) == statistik.TAGE and data['verlauf'][0]['aktiveKonten'] is None
+    k = data['konten']
+    assert (k['gesamt'], k['neu7'], k['passwort'], k['google'], k['gesperrt']) == (4, 4, 4, 0, 0)
+    assert data['jetzt']['players'] == 2
+    assert not {'Spieler', 'Zweiter', 'Moderator', 'Chefin'} & set(str(data).replace("'", ' ').split())  # keine Namen
+    # Aktive Konten zählen je Tag nur einmal, auch nach erneutem Speichern
+    clients['Spieler'].join()
+    statistik.speichern(force=True)
+    assert Nutzungstag.objects.get(datum=statistik.heute()).aktive_konten == 2

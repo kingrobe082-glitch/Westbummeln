@@ -14,6 +14,7 @@ urlpatterns = [
     path('rooms', game_views.room_list, name='room_list'),
     path('developer', game_views.developer, name='developer'),
     path('konten', moderation_views.accounts, name='konten'),
+    path('statistik', moderation_views.statistics, name='statistik'),
     path('account', account_views.account, name='account'),
     path('account/export', datenschutz_views.export, name='account_export'),
     path('datenschutz', datenschutz_views.privacy, name='datenschutz'),
