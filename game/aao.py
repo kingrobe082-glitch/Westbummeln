@@ -161,6 +161,15 @@ STICHWORTE = {
                             'LZ5: 1 GW-L2 [bei Bedarf], 1 NEA 200 [Stromausfall]'),
     'Führung': dict(gruppe='MANV / Sonstiges', name='Führung / Lage', beschreibung='Führungsstelle, Lagedarstellung',
                     alarm='LZ3: 1 ELW 2, 1 KdoW, 2 KRAD; LZ6: 1 KdoW Drohne; LZ1 oder LZ6: 1 ELW 1'),
+    # Sonderalarm (nicht im PDF): Vollalarm über die Sammelschleife 7, alles rollt. Die KI erzeugt ihn nie
+    # (nicht im Einsatzkatalog game/einsaetze.py), nur die Leitstelle von Hand.
+    'Schleife 7': dict(gruppe='Sonderalarm', name='Vollalarm – alles rollt',
+                       beschreibung='Alle Löschzüge mit allen Fahrzeugen (Großschadenslage, Katastrophe)',
+                       hinweis='Alle sechs Löschzüge rücken mit allen Fahrzeugen aus, LZ 3 (ELW 2) als Führungsstelle. '
+                               'Für 6 Abrollbehälter gibt es nur 3 WLF – die übrigen Behälter im Pendel nachholen.',
+                       meldungen=(PRESSE, 'Kreisbrandmeister: Nachforderung überörtlicher Kräfte', *RD_POL),
+                       rd={'RTW': 3, 'NEF': 1},  # der ganze Rettungsdienst der Flotte
+                       alarm='LZ1: alle; LZ2: alle; LZ3: alle; LZ4: alle; LZ5: alle; LZ6: alle'),
 }
 
 # Rettungsdienst nach den Einsatzstichwörtern des Rhein-Erft-Kreises (Rettungsdienstbedarfsplan, Anlage 01
