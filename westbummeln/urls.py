@@ -5,7 +5,7 @@ from accounts import views as account_views
 from datenschutz import views as datenschutz_views
 from game import views as game_views
 from moderation import views as moderation_views
-from westbummeln import pwa
+from westbummeln import pwa, seo
 
 urlpatterns = [
     path('', game_views.index, name='index'),
@@ -21,6 +21,8 @@ urlpatterns = [
     path('auth/discord', account_views.discord_start, name='discord_start'),
     path('auth/discord/callback', account_views.discord_callback, name='discord_callback'),
     path('admin/', admin.site.urls),
+    path('robots.txt', seo.robots_txt, name='robots_txt'),
+    path('sitemap.xml', seo.sitemap_xml, name='sitemap_xml'),
     path('manifest.webmanifest', pwa.manifest, name='manifest'),
     path('sw.js', pwa.service_worker, name='service_worker'),
     path('offline', pwa.offline, name='offline'),

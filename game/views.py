@@ -8,6 +8,7 @@ from django.views.decorators.csrf import ensure_csrf_cookie
 
 from game import aao, engine, flotte, raumvorlage, rooms
 from moderation import roles
+from westbummeln import seo
 from westbummeln.security import ip_limit
 from westbummeln.views import BAD_REQUEST, account_id, json_reply, not_found, read_json
 
@@ -21,7 +22,7 @@ def index(request):
     # Feste Daten gehen einmal mit der Seite, nicht mit jeder Abfrage: AAO-Stichwörter und Flotte
     # (Einheiten, Standort-Schilder).
     response = render(request, 'index.html', {'aao': aao.frontend_liste(), 'flotte': flotte.frontend_daten(),
-                                              'ki_stichworte': engine.ki_stichworte()})
+                                              'ki_stichworte': engine.ki_stichworte(), 'seo': seo.head(request)})
     response['Cache-Control'] = 'no-cache'
     return response
 
