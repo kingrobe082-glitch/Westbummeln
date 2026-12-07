@@ -79,6 +79,16 @@ def search(actor, query):
     return [describe(actor, user) for user in users[:LIMIT]]
 
 
+def named(actor, names):
+    """Konten mit genau diesen Namen (Spieler eines Raums), höchstens LIMIT, in der Reihenfolge der Namen."""
+    if not actor.has_perm('accounts.view_user'):
+        raise ModerationError('Dir fehlt die Berechtigung, Konten anzusehen.')
+    wanted = list(dict.fromkeys(str(n).strip()[:QUERY_MAX] for n in names if str(n).strip()))[:LIMIT]
+    found = {user.username.lower(): user
+             for user in get_user_model().objects.filter(username__in=wanted)}
+    return [describe(actor, found[name.lower()]) for name in wanted if name.lower() in found]
+
+
 def delete_user(actor, target, confirm):
     """Konto endgültig löschen (nur Admins). `confirm` muss der Benutzername sein."""
     if not actor.has_perm('accounts.delete_user'):

@@ -1,4 +1,5 @@
-"""Kontenverwaltung im Spiel: GET /konten?q= sucht, POST /konten sperrt, entsperrt oder löscht.
+"""Kontenverwaltung im Spiel: GET /konten?q= sucht (?namen=a,b: genau diese Konten, z. B. die Spieler eines Raums),
+POST /konten sperrt, entsperrt, löscht oder vergibt die Rolle „Leitstelle“.
 
 Zugang für Moderation und Admins; was wer darf, prüfen moderation.konten und moderation.bans.
 """
@@ -27,6 +28,8 @@ def accounts(request):
         return too_many_requests()
     try:
         if request.method == 'GET':
+            if 'namen' in request.GET:
+                return json_reply({'accounts': konten.named(request.user, request.GET['namen'].split(','))})
             return json_reply({'accounts': konten.search(request.user, request.GET.get('q', ''))})
         if request.content_type != 'application/json':
             return json_reply({'error': 'JSON erforderlich'}, 415)
