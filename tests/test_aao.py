@@ -37,7 +37,24 @@ def test_alle_stichworte_aus_dem_pdf():
         'B 1', 'B 2', 'B 2 Y', 'B 3', 'B 4', 'BMA', 'B Container', 'B Schiene', 'VEG 1', 'VEG 2', 'VEG 3',
         'TH 1', 'TH 2', 'TH Y', 'TH 3', 'TH Öl', 'TH Wasser', 'TH Sturm', 'TH Tier', 'TH Bahn', 'TH Drohne',
         'TH Strom', 'ABC 1', 'ABC 2', 'ABC 3', 'MANV 1', 'MANV 2', 'Verpflegung', 'Nachschub', 'Führung',
-        'INTERN 1', 'INTERN 2', 'CHRG 1', 'CHRG 2', 'GYN 1', 'GYN 2', 'KIND 1', 'KIND 2'}
+        'INTERN 1', 'INTERN 2', 'CHRG 1', 'CHRG 2', 'GYN 1', 'GYN 2', 'KIND 1', 'KIND 2', 'Schleife 7'}
+
+
+def test_schleife_7_alarmiert_alle_fahrzeuge():
+    alle = {v['id'] for v in FLOTTE}
+    result = aao.vorschlag('Schleife 7', FLOTTE, ort='Marktplatz')
+    assert {f['id'] for f in result['fahrzeuge']} == alle
+    # Nur die WLF für die übrigen Abrollbehälter fehlen: 6 AB, 3 WLF.
+    assert [f['regel'] for f in result['fehlt']] == ['LZ 6: WLF für Abrollbehälter'] * 3
+    assert 'Kreisbrandmeister: Nachforderung überörtlicher Kräfte' in result['meldungen']
+    # Was schon an anderen Einsätzen ist, fehlt („nicht frei“), alles andere rollt.
+    besetzt = next(iter(alle))
+    result = aao.vorschlag('Schleife 7', FLOTTE, ort='Marktplatz', frei=lambda v: v['id'] != besetzt)
+    assert {f['id'] for f in result['fahrzeuge']} == alle - {besetzt}
+    assert 'nicht frei' in [f['hinweis'] for f in result['fehlt']]
+    assert aao.stichwort_aus_titel('Schleife 7 · Vollalarm') == 'Schleife 7'
+    assert aao.rd_bedarf('Schleife 7') == {'RTW': 3, 'NEF': 1}
+    assert 'Schleife 7' not in {aao.stichwort_aus_titel(t) for t, _ in einsaetze.ki_typen()}
 
 
 def test_regeltext_mit_gruppe_sonderfall_und_bedingung():
