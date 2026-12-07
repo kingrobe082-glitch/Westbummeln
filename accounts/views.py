@@ -16,7 +16,7 @@ from datenschutz import services as datenschutz
 from integrations import discord
 from moderation.bans import check_not_banned
 from moderation.errors import BannedError
-from moderation.roles import role_of
+from moderation.roles import may_dispatch, role_of
 from westbummeln.security import ip_limit, over_limit, too_many_requests
 from westbummeln.views import BAD_REQUEST, account_id, json_reply, not_found, read_json
 
@@ -103,6 +103,8 @@ def account_status(request):
         # „developer“ heißt fürs Frontend: darf eine besetzte Leitstelle übernehmen (Moderator, Admin).
         'developer': bool(user and user.has_perm('moderation.take_over_dispatch')),
         'role': role_of(user),
+        # Leitstelle besetzen: Rolle „Leitstelle“ oder Admin.
+        'dispatch': may_dispatch(user),
         'staff': bool(user and user.is_staff),
         'hasPassword': bool(user and user.has_usable_password()),
         'email': user.email if user else None,

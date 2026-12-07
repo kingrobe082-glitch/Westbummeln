@@ -68,6 +68,10 @@ def player(db):
     client = GameClient()
     response = client.account('register', name='Florian1', email='florian@example.com', password='Funkgeraet-42')
     assert response.status_code == 200, response.json()
+    from django.contrib.auth import get_user_model
+
+    from tests.helpers import make_dispatcher
+    make_dispatcher(get_user_model().objects.get(username='Florian1'))  # darf die Leitstelle besetzen
     return client
 
 

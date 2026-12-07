@@ -6,13 +6,13 @@ import logging
 
 from django.views.decorators.cache import never_cache
 
-from moderation import bans, konten, statistik
+from moderation import bans, konten, roles, statistik
 from moderation.errors import ModerationError
 from westbummeln.security import over_limit, too_many_requests
 from westbummeln.views import BAD_REQUEST, account_id, json_reply, not_found, read_json
 
 logger = logging.getLogger(__name__)
-ACTIONS = ('ban', 'unban', 'delete')
+ACTIONS = ('ban', 'unban', 'delete', 'dispatch')
 
 
 @never_cache
@@ -38,6 +38,11 @@ def accounts(request):
         if action == 'ban':
             ban = bans.ban_user(request.user, target, data.get('reason'), data.get('duration'))
             message = f'{target.username} ist gesperrt ({bans.format_end(ban.ends_at)}).'
+        elif action == 'dispatch':
+            on = data.get('on') is True
+            roles.set_dispatch_role(request.user, target, on)
+            message = (f'{target.username} darf jetzt die Leitstelle besetzen.' if on
+                       else f'{target.username} hat die Rolle Leitstelle nicht mehr.')
         elif action == 'unban':
             bans.lift_ban(request.user, target)
             message = f'Sperre für {target.username} aufgehoben.'

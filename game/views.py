@@ -14,6 +14,7 @@ from westbummeln.views import BAD_REQUEST, account_id, json_reply, not_found, re
 logger = logging.getLogger(__name__)
 
 ROOM_RE = re.compile(r'[A-Z0-9-]{2,16}')
+DISPATCH_ONLY = 'Die Leitstelle dürfen nur Spieler mit der Rolle „Leitstelle“ oder Admins besetzen.'
 
 
 @ensure_csrf_cookie
@@ -43,6 +44,9 @@ def api(request):
         user = request.user
         if not user.is_authenticated:
             return json_reply({'error': 'Sitzung abgelaufen – bitte anmelden.'}, 401)
+        # Leitstelle besetzen nur mit der Rolle „Leitstelle“ oder als Admin (moderation/roles.py).
+        if action == 'take_ls' and not roles.may_dispatch(user):
+            raise ValueError(DISPATCH_ONLY)
         # Besetzte Leitstelle übernehmen dürfen Moderatoren und Admins. Nur bei Bedarf prüfen:
         # /api wird von jedem Spieler mehrmals pro Sekunde abgefragt.
         can_take_over = action == 'take_ls' and user.has_perm('moderation.take_over_dispatch')
