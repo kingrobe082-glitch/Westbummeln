@@ -1,7 +1,7 @@
 """Eigene Stichworte (mit AAO) und eigene Fahrzeuge je Raum (Raumeinstellungen)."""
 import pytest
 
-from game import aao, engine, raumvorlage
+from game import aao, engine, flotte, raumvorlage
 
 NOW = 1_000_000.0
 BMA_E = dict(stichwort='BMA E', name='Brandmeldeanlage Altenheim', beschreibung='BMA mit Pflegebereich',
@@ -161,7 +161,7 @@ def test_eigener_rtw_gehoert_zum_rettungsdienst(raum):
     r, anna, _ = raum
     settings(r, anna, kind='fahrzeug_neu', typ='RTW', einheit='LZ1', call='Rettung Westbummeln RTW-4')
     v = r['vehicles'][next(iter(r['fahrzeuge_eigen']))]
-    assert v['unit'] == 'RD' and v['org'] == 'rd' and tuple(v['base']) == engine.BASE['LZ1']
+    assert v['unit'] == 'RD' and v['org'] == 'rd' and tuple(v['base']) == tuple(flotte.RETTUNGSWACHE['pos'])
 
 
 def test_raumvorlage_uebernimmt_eigene_stichworte_und_fahrzeuge(raum):
@@ -181,3 +181,14 @@ def test_raumvorlage_uebernimmt_eigene_stichworte_und_fahrzeuge(raum):
     assert list(neu['stichworte_eigen']) == ['BMA E']
     eigene = [v for v in neu['vehicles'].values() if v['id'].startswith(engine.EIGENE_PREFIX)]
     assert [(v['call'], v['unit']) for v in eigene] == [('Florian 3 HLF-10', 'LZ3')]
+
+
+def test_rettungsdienst_steht_an_der_rettungswache_nordwest():
+    r = engine.new_room('RDW000')
+    rd = [v for v in r['vehicles'].values() if v['unit'] == 'RD']
+    assert sorted(v['id'] for v in rd) == ['RD-NEF-1', 'RD-RTW-1', 'RD-RTW-2', 'RD-RTW-3']
+    assert all(tuple(v['base']) == tuple(flotte.RETTUNGSWACHE['pos']) for v in rd)
+    assert tuple(flotte.RETTUNGSWACHE['pos']) in engine.STATIONS  # dort entstehen keine Einsätze
+    assert not flotte.FREIE_WACHEN
+    einheit = next(e for e in flotte.frontend_daten()['einheiten'] if e.get('rd'))
+    assert einheit['name'] == 'Rettungswache Nordwest' and einheit['schild'] == flotte.RETTUNGSWACHE['schild']

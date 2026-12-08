@@ -45,7 +45,7 @@ const WBFlotte = (() => {
     layer.id = 'stationBadges';
     layer.setAttribute('aria-hidden', 'true');
     const badges = DATA.einheiten.filter(e => e.schild).map(e =>
-      `<div class="station-badge" style="left:${e.schild[0] * 100}%;top:${e.schild[1] * 100}%"><b>${escape(e.name)}</b><span>${escape(e.fachgebiet || '')}</span></div>`);
+      `<div class="station-badge${e.rd ? ' rd' : ''}" style="left:${e.schild[0] * 100}%;top:${e.schild[1] * 100}%"><b>${escape(e.name)}</b><span>${escape(e.fachgebiet || '')}</span></div>`);
     for (const w of DATA.freie_wachen) {
       badges.push(`<div class="station-badge free" style="left:${w.schild[0] * 100}%;top:${w.schild[1] * 100}%"><b>${escape(w.name)}</b><span>ohne Einheit</span></div>`);
     }

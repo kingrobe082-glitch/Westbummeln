@@ -318,11 +318,11 @@ def test_rettungsdienst_faehrt_bei_menschenleben_mit_statt_funkmeldung():
 
 
 @pytest.mark.parametrize('stichwort, meldebild, rd', [
-    ('CHRG 1', 'Sturz in der Wohnung', ['RD-RTW-3']),  # RTW 3 steht am nächsten (LZ 3 Süd)
-    ('INTERN 2', 'Bewusstlose Person', ['RD-NEF-1', 'RD-RTW-3']),
-    ('INTERN 1', 'Reanimation', ['RD-NEF-1', 'RD-RTW-3']),  # Meldebild verlangt den Notarzt, auch unter Stufe 1
-    ('GYN 1', 'Einsetzende Geburt', ['RD-RTW-3']),
-    ('KIND 2', 'Kind mit Atemnot', ['RD-NEF-1', 'RD-RTW-3']),
+    ('CHRG 1', 'Sturz in der Wohnung', ['RD-RTW-1']),  # alle RD an der Rettungswache: RTW 1 zuerst
+    ('INTERN 2', 'Bewusstlose Person', ['RD-NEF-1', 'RD-RTW-1']),
+    ('INTERN 1', 'Reanimation', ['RD-NEF-1', 'RD-RTW-1']),  # Meldebild verlangt den Notarzt, auch unter Stufe 1
+    ('GYN 1', 'Einsetzende Geburt', ['RD-RTW-1']),
+    ('KIND 2', 'Kind mit Atemnot', ['RD-NEF-1', 'RD-RTW-1']),
 ])
 def test_leitstelle_legt_rettungsdiensteinsatz_an(stichwort, meldebild, rd):
     r, ls = aao_raum()

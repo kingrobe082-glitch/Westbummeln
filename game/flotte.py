@@ -48,8 +48,9 @@ EINHEITEN = {
         'karte': 'FW Ost (D10, gedruckt „LZ4“)', 'schild': [.85, .414],
     },
 }
-# Gedruckte Wache ohne Einheit: Das Frontend überdeckt dort das Schild „LZ6 FW Nordwest“.
-FREIE_WACHEN = [{'name': 'Wache Nordwest', 'pos': [.276, .15], 'schild': [.282, .091], 'karte': 'A2'}]
+# Gedruckte Wache ohne Feuerwehr-Einheit (Schild „LZ6 FW Nordwest“ auf der Karte): dort steht seit 12/2026 der
+# Rettungsdienst (RETTUNGSWACHE unten). Weitere freie Wachen kämen in FREIE_WACHEN.
+FREIE_WACHEN = []
 
 # ------------------------------------------------------------------ Typen
 
@@ -186,13 +187,14 @@ def _fahrzeuge():
 
 FAHRZEUGE = _fahrzeuge()  # nur Feuerwehr (Fahrzeugliste): 62 Fahrzeuge
 
-# Rettungsdienst: keine Einheit der FF, deshalb nicht in EINHEITEN/FAHRZEUGE. Die Fahrzeuge stehen an
-# Rettungswachen bei den Feuerwachen (wie bisher im Spiel) und haben dafür eine eigene Position.
-RETTUNGSDIENST = {'name': 'Rettungsdienst', 'fachgebiet': 'RTW und Notarzt'}
+# Rettungsdienst: keine Einheit der FF, deshalb nicht in EINHEITEN/FAHRZEUGE. Eigene Einheit „RD“ mit allen RTW und
+# dem NEF an der Rettungswache Nordwest (die gedruckte Wache ohne Feuerwehr-Einheit, Karte A2).
+RETTUNGSDIENST = {'name': 'Rettungswache Nordwest', 'fachgebiet': 'Rettungsdienst · RTW und Notarzt'}
+RETTUNGSWACHE = {'pos': [.276, .15], 'schild': [.282, .091], 'karte': 'Wache Nordwest (A2, gedruckt „LZ6“)'}
 RD_FAHRZEUGE = [
     {'id': f'RD-{typ}-{nr}', 'typ': typ, 'einheit': 'RD', 'rufname': f'Rettung Westbummeln {typ}-{nr}', 'nr': nr,
-     'pos': EINHEITEN[wache]['pos']}
-    for typ, nr, wache in (('RTW', 1, 'LZ5'), ('RTW', 2, 'LZ6'), ('RTW', 3, 'LZ3'), ('NEF', 1, 'LZ2'))
+     'pos': RETTUNGSWACHE['pos']}
+    for typ, nr in (('RTW', 1), ('RTW', 2), ('RTW', 3), ('NEF', 1))
 ]
 FAHRZEUG = {f['id']: f for f in FAHRZEUGE + RD_FAHRZEUGE}
 
@@ -240,8 +242,8 @@ def frontend_daten():
     return {
         'einheiten': [{'id': k, 'name': e['name'], 'fachgebiet': e['fachgebiet'], 'schild': e['schild'],
                        'standort_nr': e['standort_nr'], 'pos': e['pos']} for k, e in EINHEITEN.items()]
-        + [{'id': 'RD', 'name': RETTUNGSDIENST['name'], 'fachgebiet': RETTUNGSDIENST['fachgebiet'], 'schild': None,
-            'standort_nr': None, 'pos': None}],
+        + [{'id': 'RD', 'name': RETTUNGSDIENST['name'], 'fachgebiet': RETTUNGSDIENST['fachgebiet'],
+            'schild': RETTUNGSWACHE['schild'], 'standort_nr': None, 'pos': RETTUNGSWACHE['pos'], 'rd': True}],
         'freie_wachen': FREIE_WACHEN,
         # Typen für eigene Fahrzeuge (Raumeinstellungen → Fahrzeuge): nur Kraftfahrzeuge
         'typen': [{'typ': typ, 'sitze': t['sitze']} for typ, t in TYPEN.items() if t['kategorie'] == KFZ],
