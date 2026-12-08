@@ -253,7 +253,7 @@ const WBEinstellungen = (() => {
         <label class="settingsLabel">Wache<select id="nfEinheit">${zuege.map(e => `<option value="${escape(e.id)}">${escape(e.id.replace('LZ', 'LZ '))} · ${escape(e.name)}</option>`).join('')}</select></label>
       </div>
       <label class="settingsLabel">Funkrufname<input id="nfCall" maxlength="55" placeholder="z. B. Florian Westbummeln 5 HLF 20-2"></label>
-      <p class="small">RTW und NEF fahren für den Rettungsdienst und stehen an der gewählten Wache.</p>
+      <p class="small">RTW und NEF fahren für den Rettungsdienst und stehen immer an der Rettungswache Nordwest.</p>
       <div class="row"><button type="button" id="nfSave">In Dienst stellen</button></div></details>`;
   }
 

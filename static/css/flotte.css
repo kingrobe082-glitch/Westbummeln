@@ -13,6 +13,8 @@
 .station-badge span{color:#c8d0d8;font-size:.85em}
 .station-badge.free{border-top-color:#6d7379;opacity:.92}
 .station-badge.free b{color:#c8d0d8}
+.station-badge.rd{border-top-color:#f4c430}
+.station-badge.rd b{color:#ffd9de}
 @container (max-width:420px){
   .station-badge span{display:none}
   .station-badge{min-width:0;padding:.15em .35em}

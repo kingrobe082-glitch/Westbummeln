@@ -76,7 +76,8 @@ PLACES = [
     ('Am Rathauspark', .32, .70), ('Erlenstraße', .92, .60),
 ]
 # Feuerwachen und Gerätehäuser dürfen keine Einsatzorte sein (auch die gedruckte Wache ohne Einheit).
-STATIONS = list(dict.fromkeys([*BASE.values(), *(tuple(w['pos']) for w in flotte.FREIE_WACHEN)]))
+STATIONS = list(dict.fromkeys([*BASE.values(), tuple(flotte.RETTUNGSWACHE['pos']),
+                               *(tuple(w['pos']) for w in flotte.FREIE_WACHEN)]))
 OFFLINE_TIMEOUT = 30
 UNATTENDED_DELAY = 20  # Sekunden, bis die KI ein unbesetztes Fahrzeug vor Ort übernimmt
 # „Maßnahmen abschließen“ (GF): erst ab COMPLETE_MIN % Fortschritt, damit niemand einen Einsatz bei 0 % beendet.
@@ -210,7 +211,7 @@ def _fresh_vehicle(entry):
 
 # Eigene Fahrzeuge eines Raums (Raumeinstellungen → Fahrzeuge): r['fahrzeuge_eigen'] = {ID: {typ, einheit, call}}.
 # Nur Kraftfahrzeuge (Anhänger brauchen ein festes Zugfahrzeug aus game/flotte.py). RTW/NEF gehören zum
-# Rettungsdienst und stehen an der gewählten Wache.
+# Rettungsdienst und stehen an der Rettungswache (die gewählte Wache zählt für sie nicht).
 EIGENE_PREFIX = 'EIGEN-'
 EIGENE_FAHRZEUGE_MAX = 30
 EIGENE_STICHWORTE_MAX = 30
@@ -223,7 +224,7 @@ def _eigenes_fleet_entry(vid, d):
     rd = d['typ'] in RD_TYPEN
     return {'id': vid, 'call': d['call'], 'unit': 'RD' if rd else d['einheit'], 'kind': d['typ'],
             'kategorie': typ['kategorie'], 'grafik': typ['grafik'], 'seats': typ['sitze'],
-            'base': BASE[d['einheit']], 'org': 'rd' if rd else 'fw'}
+            'base': tuple(flotte.RETTUNGSWACHE['pos']) if rd else BASE[d['einheit']], 'org': 'rd' if rd else 'fw'}
 
 
 def new_vehicle(r, vid):
