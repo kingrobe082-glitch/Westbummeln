@@ -63,6 +63,7 @@ const WBEinstellungen = (() => {
       <h3>KI</h3>
       <p class="small">Die KI springt nur ein, solange niemand den Platz besetzt. Jetzt: <b>${escape(STUFE[s.ki_stufe] || STUFE.voll)}</b>.</p>
       <label class="settingsCheck"><input type="checkbox" id="kiLs" ${s.ki_leitstelle !== false ? 'checked' : ''}> KI-Leitstelle alarmiert neue Einsätze (sonst nur anlegen)</label>
+      <label class="settingsCheck"><input type="checkbox" id="kiNotrufe" ${s.notrufe_an !== false ? 'checked' : ''}> Übungsnotrufe: Sitzt ein Spieler in der Leitstelle, klingeln Notrufe – annehmen, abfragen, Einsatz anlegen</label>
       <label class="settingsCheck"><input type="checkbox" id="kiGf" ${s.ki_gf !== false ? 'checked' : ''}> KI-Gruppenführer übernehmen unbesetzte Fahrzeuge an der Einsatzstelle</label>
       <label class="settingsCheck"><input type="checkbox" id="kiSpieler" ${s.ki_nach_spielern !== false ? 'checked' : ''}> KI nach Spielerzahl: ab 2 Spielern abgeschwächt, ab 5 Spielern aus</label>
       <h3>Lautstärke</h3>
@@ -80,6 +81,7 @@ const WBEinstellungen = (() => {
     });
     rate?.addEventListener('change', () => save({kind: 'ki', haeufigkeit: RATE[rate.value][0]}));
     $('kiLs')?.addEventListener('change', e => save({kind: 'ki', ki_leitstelle: e.target.checked}));
+    $('kiNotrufe')?.addEventListener('change', e => save({kind: 'ki', notrufe_an: e.target.checked}));
     $('kiGf')?.addEventListener('change', e => save({kind: 'ki', ki_gf: e.target.checked}));
     $('kiSpieler')?.addEventListener('change', e => save({kind: 'ki', ki_nach_spielern: e.target.checked}));
     const vol = $('kiVolume');

@@ -1,0 +1,31 @@
+/* Patientenmonitor (Minispiel) */
+.monitorCard{width:min(100%,900px)}
+.monitorPatienten{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 10px}
+.monitorPatienten button{min-height:0;padding:5px 12px}
+.monitorPatienten button.active{border-color:var(--focus);background:var(--head)}
+.monitorLs{border:1px solid var(--line);border-radius:4px;padding:4px 10px 10px;margin-bottom:10px;background:var(--field)}
+.monitorLsGrid{display:grid;grid-template-columns:2fr 1fr 1fr 2fr;gap:8px}
+.monitorKopf{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-bottom:6px}
+.monitorTransport{margin-left:auto;font-size:.9em;color:var(--fms4)}
+.monitorTransport.ok{color:var(--ok)}
+.monitorSchirm{display:grid;grid-template-columns:1fr 210px;gap:0;background:#000;border:2px solid #2b3440;border-radius:6px;overflow:hidden}
+#monitorKurve{width:100%;height:150px;display:block;background:#000}
+.monitorWerte{display:grid;grid-template-columns:1fr 1fr;border-left:1px solid #222}
+.mw{display:flex;flex-direction:column;padding:4px 8px;border-bottom:1px solid #1a1a1a;font-family:ui-monospace,Consolas,monospace}
+.mw span{font-size:11px;opacity:.85}
+.mw b{font-size:26px;line-height:1.1}
+.mw i{font-size:10px;font-style:normal;opacity:.7}
+.mw.hf{color:#3ef07a}.mw.spo2{color:#4fd8ff}.mw.af{color:#ffe14f}.mw.rr{color:#ff8a8a;grid-column:span 2}.mw.bz{color:#e0e0e0;grid-column:span 2}
+.monitorRhythmus{grid-column:1/-1;padding:3px 8px;background:#0b0b0b;color:#9fb2c8;font:12px ui-monospace,Consolas,monospace;border-top:1px solid #222}
+.monitorFehler{min-height:1.2em;color:var(--fms4);font-weight:600;margin:6px 0}
+.monitorAktionen{display:grid;grid-template-columns:1fr 1.3fr 1.3fr;gap:12px}
+.monitorAktionen button{display:block;width:100%;text-align:left;margin:4px 0;min-height:0;padding:6px 10px}
+.monitorAktionen button.laeuft{border-color:var(--ok);background:#12351f}
+.monitorAktionen button.fertig{opacity:.6}
+.monitorTon{display:flex;align-items:center;gap:6px;margin-top:8px}
+.monitorTon input{width:16px;height:16px;min-height:0;margin:0}
+.monitorVerlauf{max-height:180px;overflow:auto;font-size:.92em}
+.monitorVerlauf div{padding:3px 0;border-bottom:1px solid var(--line)}
+.monitorHinweis{margin-top:10px;opacity:.8}
+@media (max-width:760px){.monitorSchirm{grid-template-columns:1fr}.monitorWerte{border-left:0;grid-template-columns:repeat(3,1fr)}.mw.rr,.mw.bz{grid-column:auto}.monitorAktionen{grid-template-columns:1fr}.monitorLsGrid{grid-template-columns:1fr 1fr}}
+.monitorRhythmus.alarm{color:#ff5a5a;font-weight:700}
