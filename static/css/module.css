@@ -18,3 +18,32 @@
 .notrufFrei{margin:0}
 @media(max-width:600px){.moduleListe .moduleAn{flex-basis:100%}}
 @media(max-width:600px){.incident .row{flex-wrap:wrap}.incident .row>button{flex:1 1 calc(50% - 6px);min-width:0}.notrufZeile{flex-wrap:wrap}}
+
+/* Eigenes 12-Spalten-Raster (nur wenn eine eigene Ansicht gespeichert ist, nur am großen Bildschirm) */
+@media(min-width:851px){
+  body.moduleEigen main{grid-template-columns:repeat(12,minmax(0,1fr))!important;grid-template-rows:none!important;grid-auto-flow:row!important}
+  body.moduleEigen main>.panel{grid-row:auto!important}
+}
+.panel.modulFesteHoehe{overflow:auto}
+main>.panel{position:relative}
+
+/* Anordnen-Modus */
+.modulGroesse{display:none}
+body.moduleAnordnen main>.panel{outline:1px dashed var(--muted);outline-offset:-1px}
+body.moduleAnordnen main>.panel>h2{cursor:move;touch-action:none;user-select:none;background:rgba(255,255,255,.04);margin:-12px -12px 8px;padding:10px 12px}
+body.moduleAnordnen main>.panel>h2::before{content:'⠿';color:var(--muted);font-size:16px}
+body.moduleAnordnen .modulGroesse{display:block;position:absolute;right:0;bottom:0;width:22px;height:22px;cursor:nwse-resize;touch-action:none;z-index:5;
+  background:linear-gradient(135deg,transparent 50%,var(--muted) 50%,var(--muted) 58%,transparent 58%,transparent 70%,var(--muted) 70%,var(--muted) 78%,transparent 78%)}
+.modulMass{position:absolute;right:24px;bottom:3px;font:11px/1 ui-monospace,monospace;color:var(--muted);white-space:nowrap;pointer-events:none}
+.panel.modulGezogen{opacity:.75;z-index:20;box-shadow:0 8px 30px rgba(0,0,0,.6);pointer-events:none;transition:none}
+.panel.modulZielVor{box-shadow:inset 4px 4px 0 var(--focus)}
+.panel.modulZielNach{box-shadow:inset -4px -4px 0 var(--focus)}
+.modulLeiste{position:fixed;left:50%;bottom:12px;transform:translateX(-50%);z-index:50;display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;
+  width:min(96vw,980px);padding:10px 14px;background:var(--surface);border:1px solid var(--line);border-radius:4px;box-shadow:0 6px 30px rgba(0,0,0,.55)}
+.modulLeiste.hidden{display:none}
+.modulLeisteKnoepfe{display:flex;gap:8px;margin-left:auto}
+.modulLeisteKnoepfe button{min-height:0;padding:6px 12px}
+body.moduleAnordnen main{padding-bottom:90px}
+.moduleAnordnenKnopf{width:100%;margin:4px 0 6px}
+@media(max-width:850px){.nurDesktop{display:none}body.moduleAnordnen .modulGroesse{display:none}.modulLeisteKnoepfe{margin-left:0;width:100%}.modulLeisteKnoepfe button{flex:1}}
+.moduleAnordnenKnopf,#modulLeisteFertig{background:var(--primary);border-color:var(--primary);color:#fff}
