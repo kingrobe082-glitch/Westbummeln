@@ -14,7 +14,7 @@ import secrets
 import time
 from collections import deque
 
-from game import aao, einsaetze, flotte, massnahmen, statistik, strassen
+from game import aao, einsaetze, flotte, massnahmen, statistik, strassen, telefon
 from game.parsing import to_int
 
 # Die Flotte steht in game/flotte.py (Einheiten, Typen, Fahrzeuge der FF Westbummeln).
@@ -2298,8 +2298,20 @@ def _uebungseinsatz(r, pid, p, data, now, is_developer):
     p['uebung_at'] = now
 
 
+def _anruf(r, pid, p, data, now, is_developer):
+    """Telefon: Leitstelle oder ein Gruppenführer dieses Einsatzes ruft einen Gesprächspartner an."""
+    inc = _open_incident(r, data)
+    if r['dispatcher'] != pid and p.get('vehicle') not in inc['assigned']:
+        raise ValueError('Telefonieren können die Leitstelle und die Gruppenführer dieses Einsatzes')
+    eintrag = telefon.anrufen(r, p, inc, str(data.get('kontakt', '')), str(data.get('frage', '')), now)
+    if eintrag['auftrag']:
+        emit(r, p['name'], f'📞 {eintrag["name"]} ({inc["address"]}): {eintrag["frage"]} – {eintrag["antwort"]}',
+             kind='telefon')
+
+
 ACTIONS = {
     'take_ls': _take_ls,
+    'anruf': _anruf,
     'uebungseinsatz': _uebungseinsatz,
     'leave_ls': _leave_ls,
     'claim': _claim,
