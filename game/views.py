@@ -6,7 +6,7 @@ from django.shortcuts import render
 from django.views.decorators.cache import never_cache
 from django.views.decorators.csrf import ensure_csrf_cookie
 
-from game import aao, einsaetze, engine, flotte, raumvorlage, rooms, telefon
+from game import aao, einsaetze, engine, flotte, monitor, raumvorlage, rooms, telefon
 from moderation import roles
 from westbummeln import seo
 from westbummeln.security import ip_limit
@@ -26,6 +26,8 @@ def index(request):
     aao_liste = [{**s, 'art': s['key'] in einsaetze.AAO_ART} for s in aao.frontend_liste()]
     response = render(request, 'index.html', {'aao': aao_liste, 'flotte': flotte.frontend_daten(),
                                               'ki_stichworte': engine.ki_stichworte(), 'telefon': telefon.kontakte(),
+                                              'notruf_fragen': telefon.NOTRUF_FRAGEN,
+                                              'monitor': monitor.optionen(),
                                               'seo': seo.head(request)})
     response['Cache-Control'] = 'no-cache'
     return response

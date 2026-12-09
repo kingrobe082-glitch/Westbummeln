@@ -14,7 +14,7 @@ import secrets
 import time
 from collections import deque
 
-from game import aao, einsaetze, flotte, massnahmen, statistik, strassen, telefon
+from game import aao, einsaetze, flotte, massnahmen, monitor, statistik, strassen, telefon
 from game.parsing import to_int
 
 # Die Flotte steht in game/flotte.py (Einheiten, Typen, Fahrzeuge der FF Westbummeln).
@@ -1085,12 +1085,13 @@ def _ai_rng(r):
     return random.Random(f'{seed}:{r["ai_seq"]}')
 
 
-def _ai_new_incident(r, now):
-    rng = _ai_rng(r)
+def _ki_szenario(r, rng):
+    """Zufälliger Einsatz für KI-Leitstelle und Übungsnotrufe: (Titel, Ort, x, y) oder None."""
     taken = {tuple(i['pos']) for i in r['incidents'] if not i['closed']}
+    taken |= {tuple(n['pos']) for n in r.get('notrufe', []) if n['state'] != 'beendet'}
     locations = [(name, x, y) for name, x, y in PLACES if safe_location((x, y)) and (x, y) not in taken]
     if not locations:
-        return False
+        return None
     name, x, y = rng.choice(locations)
     # Ortsbedingung der AAO: VEG nur an Feld/Wald, Schiene nur an einer Bahnstrecke (gibt es nicht).
     faktoren = r.get('stichwort_faktor', {})
@@ -1098,8 +1099,17 @@ def _ai_new_incident(r, now):
              if aao.passt_zum_ort(aao.stichwort_aus_titel(title), name)]
     types = [t for t in types if t[1] > 0]
     if not types:
-        return False  # alle passenden Stichworte in den Raumeinstellungen abgeschaltet
+        return None  # alle passenden Stichworte in den Raumeinstellungen abgeschaltet
     title, _ = rng.choices(types, weights=[t[1] for t in types])[0]
+    return title, name, x, y
+
+
+def _ai_new_incident(r, now):
+    rng = _ai_rng(r)
+    szenario = _ki_szenario(r, rng)
+    if not szenario:
+        return False
+    title, name, x, y = szenario
     inc = new_incident(title, name, [x, y], 'KI-Leitstelle', now, seed=f'{r["ai_seed"]}:{r["ai_seq"]}')
     r['incidents'].append(inc)
     statistik.zaehle('einsaetze_ki')
@@ -1108,6 +1118,44 @@ def _ai_new_incident(r, now):
     r['ai_seq'] += 1
     r['ai_gap'] = rng.uniform(AI_INCIDENT_MIN_GAP, AI_INCIDENT_MAX_GAP)
     emit(r, 'KI-Leitstelle', f'Neuer Einsatz: {title} – {name}.')
+    return True
+
+
+# Übungsnotrufe (Spieler in der Leitstelle): Abstand in Sekunden, erster Anruf kurz nach dem Besetzen.
+NOTRUF_ABSTAND = (70, 160)
+NOTRUF_ERSTER = 15
+
+
+def notrufe_aktiv(r):
+    return bool(r['dispatcher']) and r.get('notrufe_an', True) and not r.get('einsatz_pause')
+
+
+def _notrufe(r, now):
+    """Mit Spieler in der Leitstelle gehen Übungsnotrufe ein (statt dass Einsätze von selbst entstehen)."""
+    changed = False
+    for n in [n for n in r.get('notrufe', []) if n['state'] != 'beendet']:
+        if not r['dispatcher'] or (n['state'] == 'gespraech' and n['bei'] != r['dispatcher']):
+            telefon.notruf_beenden(r, n, 'leitstelle_frei', now)
+            changed = True
+        elif n['state'] == 'klingelt' and now - n['seit'] > telefon.NOTRUF_WARTEN:
+            telefon.notruf_beenden(r, n, 'nicht_angenommen', now)
+            emit(r, 'Leitstelle', f'📞 Notruf auf Leitung {n["leitung"]} nicht angenommen – der Anrufer hat '
+                                  'aufgelegt.', kind='telefon')
+            changed = True
+    if not notrufe_aktiv(r):
+        r.pop('notruf_next', None)
+        return changed
+    naechster = r.setdefault('notruf_next', now + NOTRUF_ERSTER)
+    aktiv = [n for n in r.get('notrufe', []) if n['state'] != 'beendet']
+    if now < naechster or len(aktiv) >= telefon.NOTRUF_LEITUNGEN:
+        return changed
+    r['notruf_seq'] = r.get('notruf_seq', 0) + 1
+    rng = random.Random(f'{r.setdefault("ai_seed", secrets.randbits(32))}:notruf:{r["notruf_seq"]}')
+    r['notruf_next'] = now + rng.uniform(*NOTRUF_ABSTAND) / r.get('einsatz_haeufigkeit', 1)
+    szenario = _ki_szenario(r, rng)
+    if not szenario:
+        return changed
+    telefon.notruf_neu(r, szenario, rng, now)
     return True
 
 
@@ -1232,6 +1280,8 @@ def _update(r, now=None):
     now = time.time() if now is None else now
     ensure_fleet(r)
     changed = run_ai(r, now)
+    if _notrufe(r, now):
+        changed = True
     if r['weather_mode'] == 'auto' and now - r['weather_at'] > 150:
         r['weather'] = WEATHER[int(now // 150) % len(WEATHER)]
         r['weather_at'] = now
@@ -1491,8 +1541,8 @@ def _snapshot_incident(r, inc, now):
         etas = {v['id']: round(t) for v in r['vehicles'].values() if alarmable(r, v)
                 and (t := alarm_eta(r, v, inc['pos'], now)) is not None}
         return {**shown, **einsaetze.info(inc), 'need': needed_vehicles(inc), 'ai_crew_block': ai_crew_block(r, inc),
-                'eta': etas}
-    return {**{key: value for key, value in inc.items() if key != 'sections'}, **einsaetze.info(inc)}
+                'eta': etas, 'patienten': monitor.snapshot(inc, now), 'notarzt': nef_vor_ort(r, inc)}
+    return {**{key: value for key, value in inc.items() if key not in ('sections', 'patienten')}, **einsaetze.info(inc)}
 
 
 # Felder, die das Frontend für ein Fahrzeug auf der Wache nicht braucht (Position = Wache).
@@ -1550,6 +1600,8 @@ def snapshot(r, now=None, fleet_rev=None):
         'ki_nach_spielern': r.get('ki_nach_spielern', KI_NACH_SPIELERN),
         'ki_leitstelle_aktiv': ki_leitstelle_aktiv(r), 'einsatz_haeufigkeit': r.get('einsatz_haeufigkeit', 1),
         'roles': r['roles'],
+        'notrufe': telefon.notrufe_snapshot(r, now, {pid: p['name'] for pid, p in r['players'].items()}),
+        'notrufe_an': r.get('notrufe_an', True),
         'weather': r['weather'],
         'tank_voll': {kind: tank for kind in {v['kind'] for v in r['vehicles'].values()}
                       if (tank := massnahmen.tank_voll({'kind': kind}))},
@@ -1693,7 +1745,7 @@ def _settings(r, pid, data, now):
     elif kind == 'ki':
         # KI-Leitstelle und KI-Gruppenführer an/aus, Häufigkeit neuer Einsätze (Regler).
         neu = {}
-        for key in ('ki_leitstelle', 'ki_gf', 'ki_nach_spielern'):
+        for key in ('ki_leitstelle', 'ki_gf', 'ki_nach_spielern', 'notrufe_an'):
             if key in data:
                 if not isinstance(data[key], bool):
                     raise ValueError('KI: an oder aus fehlt')
@@ -1709,7 +1761,9 @@ def _settings(r, pid, data, now):
         for key, an, aus in (('ki_leitstelle', 'KI-Leitstelle an', 'KI-Leitstelle aus'),
                              ('ki_gf', 'KI-Gruppenführer an', 'KI-Gruppenführer aus'),
                              ('ki_nach_spielern', 'KI passt sich der Spielerzahl an',
-                              'KI immer voll, unabhängig von der Spielerzahl')):
+                              'KI immer voll, unabhängig von der Spielerzahl'),
+                             ('notrufe_an', 'Übungsnotrufe für die Leitstelle an',
+                              'Übungsnotrufe für die Leitstelle aus')):
             if key in neu and neu[key] != r.get(key, KI_NACH_SPIELERN if key == 'ki_nach_spielern' else True):
                 r[key] = neu[key]
                 texte.append(an if neu[key] else aus)
@@ -1969,7 +2023,13 @@ def _incident(r, pid, p, data, now, is_developer):
     pos = locate(address)
     if not safe_location(pos):
         raise ValueError('An dieser Stelle liegt eine Feuerwache oder ein Gerätehaus – anderen Einsatzort wählen')
+    notruf = telefon.notruf_finden(r, data['notruf'], 'gespraech') if data.get('notruf') else None
+    if notruf and notruf['bei'] != pid:
+        raise ValueError('Dieses Gespräch führt jemand anderes')
     inc = new_incident(title, address, pos, p['name'], now)
+    if notruf:
+        telefon.notruf_ins_tagebuch(notruf, inc, p['name'], data.get('notiz'))
+        telefon.notruf_beenden(r, notruf, 'einsatz', now)
     r['incidents'].append(inc)
     statistik.zaehle('einsaetze_spieler')
     _announce(r, 'incident', inc)
@@ -2309,8 +2369,72 @@ def _anruf(r, pid, p, data, now, is_developer):
              kind='telefon')
 
 
+def _notruf_annehmen(r, pid, p, data, now, is_developer):
+    _require_dispatcher(r, pid, 'Notrufe nimmt nur die Leitstelle an')
+    telefon.notruf_annehmen(r, pid, data.get('notruf'), now)
+
+
+def _notruf_frage(r, pid, p, data, now, is_developer):
+    _require_dispatcher(r, pid, 'Notrufe nimmt nur die Leitstelle an')
+    telefon.notruf_fragen(r, pid, data.get('notruf'), str(data.get('frage', '')))
+
+
+def _notruf_auflegen(r, pid, p, data, now, is_developer):
+    _require_dispatcher(r, pid, 'Notrufe nimmt nur die Leitstelle an')
+    n = telefon.notruf_finden(r, data.get('notruf'), 'klingelt', 'gespraech')
+    if n['state'] == 'gespraech' and n['bei'] != pid:
+        raise ValueError('Dieses Gespräch führt jemand anderes')
+    telefon.notruf_beenden(r, n, 'aufgelegt', now)
+    emit(r, p['name'], f'📞 Notruf auf Leitung {n["leitung"]} ohne Einsatz beendet.', kind='telefon')
+
+
+# Patientenmonitor (game/monitor.py): Leitstelle legt Patienten an und stellt den Monitor ein; Leitstelle und die
+# Besatzungen von RTW/NEF vor Ort messen und behandeln.
+def nef_vor_ort(r, inc):
+    return any((v := r['vehicles'].get(vid)) and v['kind'] == 'NEF' and v['phase'] == 'vorort'
+               for vid in inc['assigned'])
+
+
+def _darf_behandeln(r, pid, p, inc):
+    if r['dispatcher'] == pid:
+        return
+    v = r['vehicles'].get(p.get('vehicle')) if p.get('vehicle') else None
+    if not v or v['id'] not in inc['assigned'] or v.get('org') != 'rd' or v['phase'] != 'vorort':
+        raise ValueError('Den Monitor bedienen die Besatzungen von RTW und NEF an der Einsatzstelle')
+
+
+def _patient(r, pid, p, data, now, is_developer):
+    inc = _open_incident(r, data)
+    _darf_behandeln(r, pid, p, inc)
+    monitor.aktion(inc, p['name'], data, now, nef_vor_ort(r, inc))
+
+
+def _patient_neu(r, pid, p, data, now, is_developer):
+    _require_dispatcher(r, pid, 'Patienten legt die Leitstelle an')
+    inc = _open_incident(r, data)
+    neu = monitor.anlegen(inc, p['name'], data)
+    emit(r, 'Leitstelle', f'{inc["title"]}: {neu["name"]} angelegt.')
+
+
+def _patient_einstellen(r, pid, p, data, now, is_developer):
+    _require_dispatcher(r, pid, 'Den Monitor stellt die Leitstelle ein')
+    monitor.einstellen(_open_incident(r, data), p['name'], data)
+
+
+def _patient_loeschen(r, pid, p, data, now, is_developer):
+    _require_dispatcher(r, pid, 'Patienten entfernt die Leitstelle')
+    monitor.loeschen(_open_incident(r, data), data)
+
+
 ACTIONS = {
     'take_ls': _take_ls,
+    'patient': _patient,
+    'patient_neu': _patient_neu,
+    'patient_einstellen': _patient_einstellen,
+    'patient_loeschen': _patient_loeschen,
+    'notruf_annehmen': _notruf_annehmen,
+    'notruf_frage': _notruf_frage,
+    'notruf_auflegen': _notruf_auflegen,
     'anruf': _anruf,
     'uebungseinsatz': _uebungseinsatz,
     'leave_ls': _leave_ls,

@@ -60,6 +60,8 @@ const WBTasten = (() => {
     if (!document.getElementById('adminModal')?.classList.contains('hidden')) return;
     if (document.body.classList.contains('tutorialOpen')) return;
     if (typeof WBTelefon !== 'undefined' && WBTelefon.isOpen()) return;
+    if (typeof WBMonitor !== 'undefined' && WBMonitor.isOpen()) return;
+    if (typeof WBModule !== 'undefined' && WBModule.isOpen()) return;
     if (event.key === '?') { event.preventDefault(); open(); return; }
     const entry = BY_KEY.get(event.key.toLowerCase());
     if (!entry || isOpen() && entry.key !== 'h') return;

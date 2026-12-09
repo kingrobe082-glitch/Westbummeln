@@ -22,3 +22,18 @@
 .telefonSprache #telefonMikro{font-weight:600}
 .telefonSprache #telefonMikro.sending{background:var(--fms4);border-color:var(--fms4);color:#fff}
 .telefonHoert{flex:1 1 220px;color:var(--muted)}
+/* Übungsnotrufe */
+.notrufLeiste{display:flex;flex-direction:column;gap:6px;margin:0 0 10px}
+.notrufZeile{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:6px 10px;border:1px solid var(--line);border-left:4px solid var(--fms4);border-radius:3px;background:var(--field)}
+.notrufZeile[data-state=klingelt]{animation:telefonKlingeln 1s ease-in-out infinite;border-color:var(--fms4)}
+.notrufZeile[data-state=gespraech]{border-left-color:var(--focus)}
+.notrufZeile button{min-height:0;padding:4px 10px}
+.notrufHinweis{margin:0 0 8px;padding:6px 10px;border:1px solid var(--focus);border-radius:3px;background:var(--field);font-size:.92em}
+.notrufHinweis button{margin-left:8px;min-height:0;padding:2px 8px}
+.notrufGespraech{max-height:260px;overflow:auto;display:flex;flex-direction:column;gap:4px;margin-bottom:10px}
+.telefonFragen button.gefragt{opacity:.6}
+.notrufAktionen{gap:8px;margin-top:8px}
+#notrufNotiz{width:100%;resize:vertical}
+@media (prefers-reduced-motion:reduce){.notrufZeile[data-state=klingelt]{animation:none}}
+.telefonSprache label{display:inline-flex;align-items:center;gap:6px}
+.telefonSprache input[type=checkbox]{width:16px;height:16px;min-height:0;margin:0;padding:0;flex:none}

@@ -182,7 +182,8 @@
     const data = mode
       ? {incident: mode, stichwort, vehicles}
       : {title: `${stichwort} · ${$('title').value.trim() || byKey.get(stichwort).name}`,
-        address: $('address').value, vehicles};
+        address: $('address').value, vehicles,
+        ...(typeof WBTelefon !== 'undefined' ? WBTelefon.notrufDaten() : {})};
     $('create').disabled = true;
     try {
       const x = await api(mode ? 'stufe' : 'incident', data);
@@ -190,8 +191,10 @@
       soundsFromState(state);
       render();
       notice('');
+      if (!mode && typeof WBTelefon !== 'undefined') WBTelefon.notrufFertig();
       reset();
     } catch (e) {
+      if (/Leitung/.test(e.message) && typeof WBTelefon !== 'undefined') WBTelefon.notrufFertig();
       notice(e.message);
     } finally {
       $('create').disabled = false;
