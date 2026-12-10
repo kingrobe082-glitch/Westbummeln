@@ -108,7 +108,16 @@ jobs:
           # das bisherige Image unter <sha> erhalten und remote-deploy.sh kann darauf zurückrollen.
           rebuild_tag="$SHA-rebuild-$(date -u +%Y%m%d%H%M)"
           if [ "$EVENT" = "workflow_run" ]; then
-            { echo "tag=$SHA"; echo "latest=true"; echo "deploy=true"; } >> "$GITHUB_OUTPUT"
+            # Zwei Merges kurz hintereinander lösen zwei Releases aus. Ist main schon weiter, baut
+            # und deployt nur der Lauf des neueren Commits (der Deploy-Job prüft das noch einmal).
+            main_sha=$(git ls-remote origin refs/heads/main | cut -f1)
+            if [ "$main_sha" != "$SHA" ]; then
+              echo "::notice title=Release übersprungen::main steht schon auf $main_sha, dieser Lauf ($SHA) ist veraltet."
+              echo "Release übersprungen: main ist schon bei $main_sha." >> "$GITHUB_STEP_SUMMARY"
+              { echo "tag=$SHA"; echo "latest=false"; echo "deploy=false"; } >> "$GITHUB_OUTPUT"
+            else
+              { echo "tag=$SHA"; echo "latest=true"; echo "deploy=true"; } >> "$GITHUB_OUTPUT"
+            fi
           elif [ "$EVENT" = "schedule" ]; then
             # Nur Commits neu bauen, für die die CI auf main grün war (sonst würde ein roter Stand
             # ausgerollt, den der normale Release absichtlich übersprungen hat).

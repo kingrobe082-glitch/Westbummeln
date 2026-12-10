@@ -44,7 +44,9 @@ Den Verlauf siehst du unter **Actions → Release**. Jeder Lauf heißt `Release 
   und mit Schreibrechten ausführen.
 - Gegen die bekannten Fallen von `workflow_run` ist abgesichert: Release läuft nur für `event == push` aus diesem Repo
   (nicht für Fork-PRs von einem Branch namens `main`). Gebaut wird explizit `head_sha`, nicht der aktuelle Stand von `main`.
-  Ein veralteter Lauf deployt nicht über einen neueren.
+  Ein veralteter Lauf deployt nicht über einen neueren. Bei zwei Merges kurz hintereinander gibt es zwei
+  Release-Läufe. Beide zeigen in der Actions-Liste den neuesten Commit (workflow_run läuft immer auf dem
+  Stand von `main`), der Titel nennt den echten Commit. Der ältere Lauf baut und deployt nichts.
 - Einschränkung: Der Trigger hängt am Namen `CI`. Wird `name:` in `ci.yml` geändert, muss `release.yml` mitgeändert werden.
   Und `workflow_run` und `workflow_dispatch` greifen erst, wenn `release.yml` auf `main` liegt.
 
