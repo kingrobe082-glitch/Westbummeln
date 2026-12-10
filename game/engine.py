@@ -306,7 +306,27 @@ def new_room(code, seed=None):
         'weather': 'Sonnig',
         'weather_at': 0,
         'weather_history': [],
+        'sitze_stand': SITZE_STAND,
     }
+
+
+# Geänderte Standard-Besatzungen: (Typ, alter Standard). Gespeicherte Räume mit dem alten Wert stellt
+# sync_fleet einmalig um (Raumfeld 'sitze_stand'); selbst eingestellte andere Werte bleiben.
+SITZE_STAND = 2
+SITZE_ALT = {2: (('KdoW', 4), ('KdoW Drohne', 4), ('TLF-W', 3))}
+
+
+def _sitze_umstellen(r, vehicles):
+    stand = r.get('sitze_stand', 1)
+    if stand >= SITZE_STAND:
+        return False
+    for s in range(stand + 1, SITZE_STAND + 1):
+        for typ, alt in SITZE_ALT.get(s, ()):
+            for v in vehicles.values():
+                if v.get('kind') == typ and v.get('seats') == alt:
+                    v['seats'] = flotte.TYPEN[typ]['sitze']
+    r['sitze_stand'] = SITZE_STAND
+    return True
 
 
 def sync_fleet(r):
@@ -339,6 +359,7 @@ def sync_fleet(r):
         v.setdefault('towing', None)
         v.setdefault('towed_by', None)
     r['vehicles'] = {vid: vehicles[vid] for vid in known}
+    changed = _sitze_umstellen(r, r['vehicles']) or changed
     ok = r['vehicles']
 
     def ref(vid):

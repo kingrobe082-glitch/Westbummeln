@@ -73,7 +73,7 @@ TYPEN = {
     'LF 20': _typ(KFZ, 9, 'lf', _LOESCH, 2000),
     'LF 20 KatS': _typ(KFZ, 9, 'lf', (*_LOESCH, 'gelaende'), 1000),
     'TLF 16/25': _typ(KFZ, 6, 'tlf', (*_LOESCH, 'wasser_transport'), 2500, funk='TLF'),
-    'TLF-W': _typ(KFZ, 3, 'tlf', (*_LOESCH, 'wasser_transport', 'wald', 'gelaende'), 4000),
+    'TLF-W': _typ(KFZ, 6, 'tlf', (*_LOESCH, 'wasser_transport', 'wald', 'gelaende'), 4000),
     'TSF': _typ(KFZ, 6, 'lf-klein', _LOESCH),
     # Hubrettung (die DLK 12/9 mit Löschgruppe zählt als Drehleiter)
     'DLK 23/12': _typ(KFZ, 3, 'dlk', ('hubrettung',), funk='DLK'),
@@ -94,8 +94,8 @@ TYPEN = {
     # Führung und Transport
     'ELW 1': _typ(KFZ, 4, 'elw1', ('fuehrung',)),
     'ELW 2': _typ(KFZ, 6, 'elw2', ('fuehrung',)),
-    'KdoW': _typ(KFZ, 4, 'kdow', ('fuehrung',)),
-    'KdoW Drohne': _typ(KFZ, 4, 'kdow', ('fuehrung', 'drohne'), funk='KdoW'),
+    'KdoW': _typ(KFZ, 3, 'kdow', ('fuehrung',)),
+    'KdoW Drohne': _typ(KFZ, 3, 'kdow', ('fuehrung', 'drohne'), funk='KdoW'),
     'MTF': _typ(KFZ, 9, 'kdow', ('transport',)),
     'KRAD': _typ(KFZ, 1, 'kdow', ('erkundung',)),
     # Rettungsdienst (keine Feuerwehr-Einheit, fährt im Spiel mit; siehe RETTUNGSDIENST unten)
@@ -128,7 +128,8 @@ def _rolle(typ, t):
         return 'elw'
     if 'hubrettung' in t['faehigkeiten']:
         return 'dlk'
-    if t['kategorie'] == KFZ and 'loeschen' in t['faehigkeiten'] and t['sitze'] >= 6:
+    # TLF-W (Waldbrand-Tanker) bleibt trotz Staffelbesatzung Sonderfahrzeug: die KI schickt ihn nicht zu jedem Brand.
+    if t['kategorie'] == KFZ and 'loeschen' in t['faehigkeiten'] and t['sitze'] >= 6 and typ != 'TLF-W':
         return 'fw'
     return 'kdow'
 
